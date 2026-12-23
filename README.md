@@ -22,9 +22,9 @@
 
 | 平台 | 下载 | 说明 |
 |---|---|---|
-| Windows x64 | [autointeg-2.0.0-win-x64.zip](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.0.0-win-x64.zip) | 解压即用 |
-| Linux x64 | [autointeg-2.0.0-linux-x64.tar.gz](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.0.0-linux-x64.tar.gz) | `tar -xzf` 解压 |
-| 演示工程 | [soc_demo-2.0.0.zip](https://github.com/Zhangfan-io/autointeg/releases/latest/download/soc_demo-2.0.0.zip) | 脱敏后的示例项目 |
+| Windows x64 | [autointeg-2.0.1-win-x64.zip](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.0.1-win-x64.zip) | 解压即用 |
+| Linux x64 | [autointeg-2.0.1-linux-x64.tar.gz](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.0.1-linux-x64.tar.gz) | `tar -xzf` 解压 |
+| 演示工程 | [soc_demo.zip](https://github.com/Zhangfan-io/autointeg/releases/latest/download/soc_demo.zip) | 脱敏后的示例项目 |
 
 可执行程序压缩包内包含 `autointeg-ui`（本地工作台）和 `autointeg`（命令行）两个可执行文件，二者共用同目录下的 `_internal/`，移动时保持相对位置不变。
 
@@ -136,7 +136,7 @@ ip soc_top.u_subsys.u_core.u_sys.u_periph.u_apb_2.u_uart_1 : uart_ctrl
 
 实例完整路径写在 `ip` 行和右侧表达式中，块内 `connect` 的左值只写本 IP 的局部端口名；路径前缀自动推导中间 Hierarchy 层级，不需要单独的层级 cfg。`from` 指定的文件必须位于 `rtl.f` 展开后的清单中，工具只解析被引用文件里指定的 module，不扫描未引用的 RTL。
 
-连接右侧从顶层信号根开始，可使用位选、切片、拼接、复制以及常见的一元、二元运算。叶子 IP 的 output 不写连接语句，其负载由其他块的 RHS 引用或顶层输出映射推导；写回 cfg 时以 `// output <port> -> <target>` 注释列出结果。顶层端口默认从连接推导，无法确定方向或位宽时在 `top.cfg` 中用 `port` 或 `wire` 显式声明。
+连接右侧从顶层信号根开始，支持位选、切片、拼接、复制、取反、按位运算、标准 Verilog 归约运算（`& ~& | ~| ^ ~^ ^~`）以及常量折叠。叶子 IP 的 output 不写连接语句，其负载由其他块的 RHS 引用或顶层输出映射推导；写回 cfg 时以 `// output <port> -> <target>` 注释列出结果。顶层端口默认从连接推导，无法确定方向或位宽时在 `top.cfg` 中用 `port` 或 `wire` 显式声明。参数不做传播，cfg 里写什么就是什么。
 
 结构校验覆盖 cfg 语法、未知引用、方向与位宽不匹配以及多驱动；未被任何负载使用的 IP output 报告 `W_UNUSED_OUTPUT` warning，不阻断生成。
 
@@ -146,10 +146,13 @@ ip soc_top.u_subsys.u_core.u_sys.u_periph.u_apb_2.u_uart_1 : uart_ctrl
 
 ```bash
 autointeg lift    <RTL文件夹> [-o <项目目录>]           # 初始化纯 RTL 目录为项目
-autointeg check   <项目目录> [--baseline <快照或版本>]  # 结构校验 / baseline 门禁
+autointeg check   <项目目录> [--baseline <baseline.json>]  # 结构校验 / 连接关系门禁
 autointeg build   <项目目录> [-o <out>]                # 生成 wrapper、filelist、baseline 与报告
+autointeg compare <目录A> <目录B>                      # 比较两个工程的连接关系
 autointeg --help                                        # 查看全部子命令与参数
 ```
+
+`autointeg compare` 只比较展开后的连接关系（每个端点 bit 的驱动关系与 inout 并接组），忽略 cfg 排版、注释、wrapper 命名和层级分组；新增层级导致的路径变化会直接体现为连接端点变化。两个目录连接关系一致时返回 `0`，有差异或项目存在错误时返回 `1`。比较诊断会按顶层输出 `EQUIVALENT` / `DIFFERENT` 以及具体的变化端点。
 
 ## 演示工程
 
