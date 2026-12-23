@@ -22,8 +22,8 @@
 
 | 平台 | 下载 | 说明 |
 |---|---|---|
-| Windows x64 | [autointeg-2.0.2-win-x64.zip](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.0.2-win-x64.zip) | 解压即用 |
-| Linux x64 | [autointeg-2.0.2-linux-x64.tar.gz](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.0.2-linux-x64.tar.gz) | `tar -xzf` 解压 |
+| Windows x64 | [autointeg-2.0.3-win-x64.zip](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.0.3-win-x64.zip) | 解压即用 |
+| Linux x64 | [autointeg-2.0.3-linux-x64.tar.gz](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.0.3-linux-x64.tar.gz) | `tar -xzf` 解压 |
 | 演示工程 | [soc_demo.zip](https://github.com/Zhangfan-io/autointeg/releases/latest/download/soc_demo.zip) | 脱敏后的示例项目 |
 
 可执行程序压缩包内包含 `autointeg-ui`（本地工作台）和 `autointeg`（命令行）两个可执行文件，二者共用同目录下的 `_internal/`，移动时保持相对位置不变。
@@ -51,7 +51,7 @@ autointeg-ui.exe soc_demo      # Windows
 
 [![封装新层级：选中子节点移动到新层级，路径和连接自动改写](assets/encapsulate.png)](assets/encapsulate.png)
 
-连接总表按行展示 cfg 中的全部连接，可直接修改左侧目标与右侧表达式，失去焦点后自动校验。项目与检查页汇总项目/产物状态、按规则分组的诊断、顶层端口、显式 wire 与 naming 设置。保存前先在内存中校验草稿并展示 diff 摘要，旧文件备份到 `.autointeg/backups/`；如果磁盘文件已被外部修改，则返回冲突并拒绝覆盖。点击“查看改动”可在弹窗里切换“配置文本改动”和“连接关系变化”两栏：后者懒计算草稿相对源目录的连接端点/驱动变化，排版或命名调整会显示连接关系一致。
+连接总表按行展示 cfg 中的全部连接，可直接修改左侧目标与右侧表达式，失去焦点后自动校验。项目与检查页汇总项目/产物状态、按规则分组的诊断、顶层端口、显式 wire 与 naming 设置。保存前先在内存中校验草稿并展示 diff 摘要，旧文件备份到 `.autointeg/backups/`；如果磁盘文件已被外部修改，则返回冲突并拒绝覆盖。点击顶栏“连接比较”可随时打开独立比较弹窗（不需要先修改配置）：打开后自动比较当前草稿与磁盘源目录，未改动时也会显示连接关系一致和已比较的端点数；在弹窗中还可以填写两个工程目录（目录 A 留空表示当前源目录），比较旧版本备份或另一个工程的连接关系。每次比较只列出端点驱动表达式与 inout 并接组的变化，忽略 cfg 排版、注释、wrapper 命名和层级分组。顶部“查看改动”仍只用于查看文本差异和保存预览。
 
 ## 生成的 wrapper
 
