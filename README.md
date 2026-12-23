@@ -1,7 +1,7 @@
 <h1 align="center">autointeg</h1>
 
 <p align="center">
-  面向结构化 Verilog RTL 集成的本地工作台与 wrapper 生成工具
+  面向结构化 Verilog RTL 的自动集成工具
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
   <img src="assets/demo.gif" alt="autointeg 工作台演示：行内编辑、Output 负载、连接总表与封装新层级" width="100%">
 </p>
 
-`autointeg` 将 RTL 集成的连接关系按 IP 模块拆分为路径式 `.cfg`。每个 IP 负责人维护自己的配置；工具据此推导层级、校验方向/位宽/连接关系，并生成 Verilog-2001 结构 wrapper、`filelist.f`、语义基线与离线 HTML 报告。
+`autointeg` 是面向结构化 Verilog RTL 的自动集成工具：读取 `rtl.f` 和路径式 `.cfg`，自动推导层级、校验端口方向与连接关系，生成 Verilog-2001 结构 wrapper、`filelist.f`、语义基线与离线 HTML 报告。
 
 ## 下载与运行
 
@@ -106,7 +106,7 @@ endmodule
 
 ## 配置
 
-项目只需要 RTL 文件清单 `rtl.f` 和 `design/` 目录：
+项目只需要 RTL 文件清单 `rtl.f` 和 `design/` 目录。配置按 IP 模块平铺存放，IP 负责人可以各自维护本模块的文件，也便于按模块查看 diff：
 
 ```text
 project/
