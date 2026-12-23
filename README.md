@@ -5,9 +5,6 @@
 ![version](https://img.shields.io/badge/version-2.0.0-0F766E?style=flat-square)
 ![python](https://img.shields.io/badge/Python-3.11%2B-1F2937?style=flat-square&logo=python&logoColor=white)
 ![platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-475569?style=flat-square)
-![source](https://img.shields.io/badge/source-private-B91C1C?style=flat-square)
-
-> 当前仅公开项目介绍与演示，工具源码未公开。
 
 ![autointeg 工作台演示](assets/demo.gif)
 
@@ -105,7 +102,7 @@ out/
 
 编辑操作（添加 IP 实例、封装新层级、unwrap、删除实例/子树）都写入对应 `design/*.cfg`；写入前备份到 `.autointeg/backups/`，写后重新加载完整项目校验，失败恢复原文件。多顶层共用的 cfg 在保存时保留块格式。
 
-## 演示工程（脱敏）
+## 演示工程
 
 演示基于一个实际集成工程脱敏生成：顶层、模块名、实例名、端口名和路径均已替换，RTL 替换为等端口 stub，仅保留结构与连接规模。
 
@@ -127,4 +124,4 @@ out/
 - 目标输出为 Verilog-2001 结构 wrapper；不执行行为仿真、形式等价、时序、CDC 或功耗检查。
 - `autointeg` 处理结构集成正确性和版本一致性；功能正确性仍由仿真与形式验证工具判定。
 - 运行时无网络依赖、无数据库、无持久化模块解析缓存。
-- 当前源码未公开；本仓库仅包含介绍页面与演示资源，问题和使用反馈可以通过 Issues 提交。
+- 问题与使用反馈可以通过 Issues 提交。
