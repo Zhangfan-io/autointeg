@@ -173,3 +173,7 @@ autointeg --help                                        # 查看全部子命令�
 `autointeg` 生成 Verilog-2001 结构 wrapper，不执行行为仿真、形式等价、时序、CDC 或功耗检查。工具保证的是结构集成与生成一致性，功能正确性仍需由仿真与形式验证工具确认。
 
 问题与使用反馈请通过 Issue 提交。
+
+<p align="center">
+  <sub>关键词：自动集成 · RTL 自动集成 · 芯片集成 · 数字前端 · RTL 自动连线 · wrapper 自动生成 · 结构化 RTL 集成 · Verilog / SystemVerilog / SoC · RTL integration · automatic integration · chip integration · wrapper generator · EDA</sub>
+</p>
