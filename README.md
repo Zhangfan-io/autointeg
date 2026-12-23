@@ -14,32 +14,21 @@
   <img src="assets/demo.gif" alt="autointeg 工作台演示：行内编辑、Output 负载、连接总表与封装新层级" width="100%">
 </p>
 
-每个 IP 负责人维护自己的 `design/<module>.cfg`，工具读取 `rtl.f` 和这些配置，推导层级、检查连接，生成结构 wrapper、`filelist.f`、语义 baseline 与离线 HTML 报告。
+`autointeg` 以 `rtl.f` 和按 IP 模块拆分的路径式 `.cfg` 为输入，根据配置中的实例路径推导层级，校验端口方向、位宽、连接与多驱动关系，生成 Verilog-2001 结构 wrapper、`filelist.f`、语义基线和离线 HTML 报告。
 
-集成不再由一个人把全芯片连接从端口表抄进 wrapper。改动落在对应 IP 的 cfg 里，review 看局部 diff 和报告就够了。
+常见的 RTL 集成流程里，wrapper 和连接关系通常由集成工程师根据各 IP 的端口表统一维护。接口调整往往需要同时修改实例连线、顶层端口映射和文件清单，评审时也只能面对整份生成代码的差异。`autointeg` 将这些连接按 IP 模块拆到各自的 cfg 中，使模块的接口调整有明确的归属文件，并由工具检查结构一致性、保存可对比的版本。
 
-## 为什么拆成多个 cfg
+## 集成模型
 
-人工维护 wrapper 时，真正麻烦的是改动的定位和同步：IP 改端口，集成侧要在大段 Verilog 里找实例、改连接、同步顶层端口映射；线上的连接又和 wrapper 文本混在一起，review 很难一眼看清这次动了哪个接口。
+实例的完整路径写在 `ip` 声明中，例如 `soc_top.u_subsys.u_core.u_sys.u_periph.u_apb_2.u_uart_1`。路径前缀中的 `u_subsys`、`u_core` 等节点会被推导为中间 Hierarchy 层级，不需要为层级单独维护 cfg。同一 IP 模块的配置集中在 `design/<module>.cfg`；项目包含多个顶层时，使用 `design/<top>__<module>.cfg` 与 `design/<top>__top.cfg` 区分归属。
 
-`autointeg` 把连接拆回 IP 侧：
+维护职责按对象划分。IP 负责人维护本模块的实例声明、参数和 input/inout 连接；顶层负责人维护 `top.cfg` 中的顶层端口、显式 wire 与边界连接，并处理跨模块接口冲突。评审通常只需要查看单个模块 cfg 的 diff、`check --baseline` 或 `compare` 结果以及离线报告，不必逐行检查生成的 wrapper。
 
-- `design/` 下按 IP 模块平铺存放 cfg，每个 IP 负责人改自己的文件；
-- `ip` 行写完整实例路径，路径前缀自动推导中间层级和顶层，不需要单独的层级 cfg；
-- 块内 `connect` 左侧只写局部端口名，RHS 是完整路径或表达式；
-- 叶子 IP 的 output 不写连接，由引用它的 RHS 或顶层输出映射反推，canonical cfg 里用注释列出负载，不会和实际连接脱节。
+每个 `ip` 块内部的连接左值只写本 IP 的局部端口名，完整路径出现在 `ip` 行和右侧表达式中。这样块内连接可以独立阅读，也便于按模块对比。叶子 IP 的 output 不写连接语句，其负载由其他块对它的引用或顶层输出映射推导得出；写回 cfg 时，工具用 `// output <port> -> <target>` 注释列出推导结果。输出连接的来源始终是引用方，不需要在输出端重复声明。
 
-## 谁维护什么
+## 配置
 
-| 角色 | 负责内容 |
-|---|---|
-| IP 负责人 | 自己的 `design/<module>.cfg`：实例声明、参数、input/inout 连接；只提交本模块改动 |
-| 顶层负责人 | `top.cfg`：顶层端口、顶层 wire、边界连接；处理跨模块接口冲突 |
-| Reviewer | 单个 IP cfg 的 diff、baseline/compare 结果与离线报告，不需要逐行读生成的 wrapper |
-
-## 配置怎么写
-
-项目只需要 `rtl.f` 和 `design/*.cfg`：
+一个项目包含 `rtl.f` 与 `design/` 目录，不需要额外的工程描述文件或层级 cfg：
 
 ```text
 project/
@@ -48,11 +37,10 @@ project/
     top.cfg             # 顶层端口、wire、顶层边界连接
     uart_ctrl.cfg       # 一个 IP 模块一个 cfg
     apb_sel_decoder.cfg
-    ...
-  out/                  # 生成的 wrapper、filelist、baseline、报告
+  out/                  # 生成的 wrapper、filelist、baseline 与报告
 ```
 
-以 `uart_ctrl` 为例：
+`design/uart_ctrl.cfg` 内容示例：
 
 ```cfg
 // design/uart_ctrl.cfg（节选）
@@ -68,39 +56,13 @@ ip soc_top.u_subsys.u_core.u_sys.u_periph.u_apb_2.u_uart_1 : uart_ctrl
 }
 ```
 
-几条约定：
+`rtl.f` 支持相对路径、嵌套 `-f`、`+incdir+` 和 `+define+`，解析时对重复路径去重。`from` 指定的文件必须位于展开后的 `rtl.f` 清单中；工具只解析被引用文件中指定的 module，不扫描未引用的 RTL 文件，也不保存跨进程的模块缓存。
 
-- `from` 文件必须出现在 `rtl.f` 展开后的清单中。工具只解析被引用的文件里指定的 module，不扫描未引用的 RTL，也不保存模块缓存。
-- 表达式支持位选、切片、拼接、复制和常见的一元/二元运算。
-- 顶层端口默认从连接推导；无法确定方向或位宽时，在 `top.cfg` 用 `port` / `wire` 显式声明。
-- 解析失败、方向/位宽不匹配、多驱动等会报错；未使用的 output 报 `W_UNUSED_OUTPUT` warning，不阻断生成。
+连接右值从顶层信号根开始，可使用位选、切片、拼接、复制以及常见的一元、二元运算。顶层端口默认从连接推导；某个顶层信号无法确定方向或位宽时，在 `top.cfg` 中用 `port` 或 `wire` 显式声明。行尾的 `// input`、`// input [11:2]` 等注释用于阅读，解析时忽略，写回时由工具重新生成。
 
-## 改动和 review
+结构校验覆盖 cfg 语法、未知引用、方向与位宽不匹配以及多驱动。未被任何负载使用的 IP output 报告 `W_UNUSED_OUTPUT` warning，不阻断后续生成。
 
-- 改一个 IP 的连接只会改写对应的 `design/<module>.cfg`，其他 IP 文件保持不变。
-- 工作台保存前先做完整校验，再展示 diff 摘要，确认后写盘；旧文件备份到 `.autointeg/backups/`，如果磁盘内容被外部修改，拒绝覆盖。
-- 每次成功 build 生成一个内容去重的版本。`check --baseline` 用于提交前门禁；`compare` 用来比较两个版本，或者一个版本与当前工作区，报告里包含层级/连接变化和 RTL 文件指纹变化。
-- 构建输出 write-if-changed 并一次性原子替换；构建失败不会改动已有 `out/` 和构建状态。
-
-## 工作台
-
-`autointeg-ui` 启动本地 Web 工作台，只监听 `127.0.0.1`，带随机 token、Host 校验和 CSP。
-
-**模块工作台**：左侧层级树选择顶层、封装层级或 IP 实例，右侧按 RTL 声明顺序列出端口和位宽。双击表达式直接编辑，顶部信号条搜索并插入源信号。
-
-[![模块工作台](assets/workbench.png)](assets/workbench.png)
-
-**Output 负载**：双击 output 端口打开只读弹窗，列出负载端点、位段和对应连接行。
-
-[![Output 负载](assets/output-loads.png)](assets/output-loads.png)
-
-**封装新层级**：选中直接子节点封装成新的 Hierarchy 层级，路径和连接自动改写，保留原逻辑并做等价校验。
-
-[![封装新层级](assets/encapsulate.png)](assets/encapsulate.png)
-
-另外两页是 **连接总表**（按行修改 LHS 和 RHS，失去焦点后自动校验）和 **项目与检查**（项目与产物状态、诊断、顶层端口、顶层 wire、naming 设置）。层级树还支持添加 IP 实例、unwrap 和删除实例/子树；写入后重新加载完整项目校验，失败回滚。
-
-## 命令
+## 检查、生成与版本
 
 ```bash
 autointeg lift    <RTL文件夹> [-o <项目目录>]           # 纯 RTL 文件夹一次性初始化
@@ -110,7 +72,9 @@ autointeg compare <项目目录> [from [to]] [-o <dir>]     # 两个版本，或
 autointeg-ui      <项目目录> [--port N] [--no-open]     # 本地工作台
 ```
 
-运行时依赖 Python 3.11+ 和 `pyslang`，无网络依赖、无数据库、无持久化模块索引。相同输入下，`out/` 的生成内容保持一致。
+`lift` 用于将尚无 `rtl.f` 与 `design/` 的纯 RTL 目录一次性初始化为项目，会扫描 `.v/.sv` 文件并生成初始清单和示例配置，不覆盖已有文件。其余命令都作用于项目目录。
+
+`check` 解析 cfg 并按需读取被引用的 RTL，输出结构诊断；传入 `--baseline` 时与指定基线（基线文件或历史版本）对比。`build` 在 `out/` 下生成 wrapper、`filelist.f`、`baseline.json` 与离线报告：
 
 ```text
 out/
@@ -123,13 +87,35 @@ out/
   .autointeg-manifest.json
 ```
 
-多顶层项目共用一个 `out/`，`filelist.f` 合并；根 `report.html` 是总览，各顶层的详细报告在 `out/tops/<top>/`。
+多顶层项目共用一个 `out/`，`filelist.f` 合并，根 `report.html` 为总览，各顶层详细报告位于 `out/tops/<top>/`。生成文件按内容去重并以原子写入替换；相同输入下，wrapper、`filelist.f`、`baseline.json` 和报告内容保持一致。构建失败不会改动已有 `out/` 内容和构建状态。
+
+每次成功构建会记录一个按内容去重的版本，版本数据保存在 `.autointeg/versions/` 下。`compare` 用于比较两个历史版本，或一个历史版本与当前工作区，报告包含层级变化、连接变化以及 RTL 文件指纹变化。`check --baseline` 和 `compare` 都只比较结构语义，wrapper 内部的局部命名差异不影响结果。
+
+## 本地工作台
+
+`autointeg-ui` 启动仅监听 `127.0.0.1` 的本地 Web 工作台，启动时生成随机访问 token，并启用 Host 校验和 CSP。工作台直接读写项目中的 cfg，不引入新的配置格式。
+
+模块工作台左侧显示层级树，右侧按 RTL 声明顺序列出端口、方向、位宽、连接表达式与检查状态。双击表达式进入行内编辑后，顶部信号条可用于搜索源信号并插入当前输入框：
+
+[![模块工作台：双击表达式行内编辑，顶部信号条用于搜索并插入源信号](assets/workbench.png)](assets/workbench.png)
+
+output 端口的负载关系以只读弹窗查看。弹窗按位段列出负载端点及对应连接行，用于确认输出实际驱动的模块和位宽范围：
+
+[![Output 负载：按位段列出负载端点与对应连接行](assets/output-loads.png)](assets/output-loads.png)
+
+层级树上方提供添加实例与添加层级操作。封装新层级时，选中的直接子节点会移动到新层级下，路径和连接同步改写，并在写入前进行等价校验；校验失败时不会修改磁盘文件：
+
+[![封装新层级：选中子节点移动到新层级，路径和连接自动改写](assets/encapsulate.png)](assets/encapsulate.png)
+
+连接总表按行展示 cfg 中的全部连接，可直接修改左侧目标与右侧表达式，失去焦点后自动触发校验。项目与检查页汇总项目及产物状态、按规则分组的诊断、顶层端口、显式 wire 与 naming 设置。
+
+保存前先在内存中校验草稿，确认 diff 摘要后才写盘；写入前会将旧文件备份到 `.autointeg/backups/`，若磁盘文件已被外部修改则拒绝覆盖。
 
 ## 演示工程
 
-演示截图和 GIF 使用实际项目脱敏后的数据：顶层、模块名、实例名、端口名和路径都已替换，RTL 换成等端口 stub，只保留结构和连接规模。
+公开的演示 GIF 与截图来自一份实际集成工程，已做脱敏处理：顶层、模块、实例、端口名和路径均已替换，RTL 文件替换为等端口 stub，只保留结构层次与连接规模。
 
-| 项目 | 数值 |
+| 指标 | 数值 |
 |---|---:|
 | IP 实例 | 123 |
 | 中间 Hierarchy 层级 | 20 |
@@ -138,12 +124,12 @@ out/
 | 端口位总数 | 55,804 bit |
 | 规范网络组 | 5,761 |
 | cfg 连接语句 | 7,130 |
-| check 结果 | 0 errors / 1,210 warnings（全部为 `W_UNUSED_OUTPUT`） |
+| check 结果 | 0 errors / 1,210 warnings |
 
-这 1,210 条 warning 都是底层 IP 的未使用 output，大型集成里很常见；工具只提示，不阻断 build。
+演示工程保留了多级子系统、总线桥、外设子系统、DMA、中断与引脚复用等结构。1,210 条 warning 均为底层 IP 未使用 output 的 `W_UNUSED_OUTPUT`，只作提示，不阻断构建。
 
-## 边界
+## 适用范围
 
-- 生成目标是 Verilog-2001 结构 wrapper；不执行行为仿真、形式等价、时序、CDC 或功耗检查。
-- 工具保证的是结构集成和版本对比的检查结果；功能正确性仍由仿真和形式验证确认。
-- 问题与使用反馈可以通过 Issues 提交。
+`autointeg` 生成 Verilog-2001 结构 wrapper，不执行行为仿真、形式等价、时序、CDC 或功耗检查。工具保证的是结构集成、生成一致性和版本对比结果，功能正确性仍需由仿真与形式验证工具确认。
+
+运行时依赖 Python 3.11+ 与 `pyslang`，不依赖网络、数据库或持久化模块索引。问题与使用反馈请通过 Issue 提交。
