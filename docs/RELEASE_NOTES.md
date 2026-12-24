@@ -70,3 +70,4 @@ autointeg-ui.exe soc_demo      # Windows
   执行冒烟测试，并创建或更新对应的 GitHub Release，上传 zip / tar.gz 与 `SHA256SUMS`。
 - 也可以手动触发该工作流（`workflow_dispatch`）仅构建并下载 CI 产物。
 - 设定了 Gitee 凭据时，`.github/workflows/sync-gitee.yml` 会在 `main` 和 tag 推送后把仓库同步到 Gitee 镜像。
+- 配置 `GITEE_TOKEN` 后，`release-build.yml` 还会通过 `scripts/sync_gitee_release.py` 将 Release 资产（`autointeg-*.zip`、`autointeg-*.tar.gz`、`SHA256SUMS`）同步到 Gitee Release（默认仓库 `asouthpark/autointeg`，可用 `GITEE_REPO` 覆盖；已存在的同名资产会跳过，可重复运行）。

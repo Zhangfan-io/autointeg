@@ -17,7 +17,7 @@
 
 `autointeg` 是面向结构化 Verilog RTL 的自动集成工具：从 **RTL filelist + 文件夹内分散的路径式 cfg** 出发，校验层次/端口/位宽/连接，生成 Verilog-2001 结构 wrapper、`filelist.f`、语义 baseline 与离线静态审查报告，并支持比较两个工程目录的连接关系；同时提供本地浏览器配置工作台。
 
-> **Gitee 镜像**：<https://gitee.com/zhangfan-io/autointeg>（占位链接，待镜像同步后生效；主仓为 GitHub `Zhangfan-io/autointeg`）
+> **Gitee 镜像**：<https://gitee.com/zhangfan-io/autointeg>（占位链接，待镜像同步后生效；主仓为 GitHub `Zhangfan-io/autointeg`）。代码镜像及 **Release 资产**（`zip` / `tar.gz` / `SHA256SUMS`）在发布时自动同步到 Gitee：仓库由 `.github/workflows/sync-gitee.yml` 同步，Release 资产由 `.github/workflows/release-build.yml` 中的 `Sync release assets to Gitee` 步骤通过 `scripts/sync_gitee_release.py` 上传（配置 `GITEE_TOKEN` 后生效，未配置时自动跳过；Gitee 仓库默认 `asouthpark/autointeg`，可用仓库变量 `GITEE_REPO` 覆盖）。
 
 ## 下载与运行
 
@@ -335,6 +335,7 @@ src/autointeg/ui/       本地工作台：draft 直接内存校验、canonical �
 src/autointeg/service.py / cli.py  CLI 与构建流程
 src/autointeg/ipxact/   IP-XACT 2014 Component / Design 导出与 Component 一致性校验（verify）
 packaging/              PyInstaller onedir 打包脚本与入口
+scripts/                发布辅助脚本（sync_gitee_release.py：Gitee Release 资产幂等同步）
 tests/                  单元/集成/CLI/报告/UI/HTTP 测试与夹具
 docs/                   设计（DESIGN.md）、诊断（DIAGNOSTICS.md）、测试（TESTING.md）、发布说明（RELEASE_NOTES.md）
 examples/demo_soc/      合成演示工程（6 IP 实例、2 中间层级、28 顶层端口，0 error / 0 warning）
@@ -370,7 +371,7 @@ assets/                 公开仓库中的全屏工作台截图与演示 GIF
 
 - **CI**（`.github/workflows/ci.yml`）：在 Ubuntu 上使用 Python 3.11 / 3.13 安装 `pip install -e ".[dev]"`，运行完整 `pytest`、CLI `--version/--help` 冒烟测试并构建 wheel；同时安装 Yosys 作为 golden 仿真测试的独立参考。
 - **Release**（`.github/workflows/release-build.yml`）：支持手动 `workflow_dispatch`，并在推送 `v*` tag 时自动触发；在 Windows / Linux 上使用 PyInstaller 构建 onedir 可执行包并做 CLI/UI 冒烟测试，随后创建或更新 GitHub Release，上传 `zip` / `tar.gz` 与 `SHA256SUMS`。
-- **Gitee 镜像**（`.github/workflows/sync-gitee.yml`）：在 `main` 与 tag 推送（或手动触发）时同步到 Gitee 镜像；未配置 `GITEE_DEPLOY_KEY` / `GITEE_TOKEN` 凭据时自动跳过。
+- **Gitee 镜像**：`.github/workflows/sync-gitee.yml` 在 `main` 与 tag 推送（或手动触发）时同步代码镜像（未配置 `GITEE_DEPLOY_KEY` / `GITEE_TOKEN` 凭据时自动跳过）；`release-build.yml` 的 `Sync release assets to Gitee` 步骤在配置 `GITEE_TOKEN` 后还会调用 `scripts/sync_gitee_release.py`，将 `autointeg-*.zip`、`autointeg-*.tar.gz` 与 `SHA256SUMS` 幂等上传到 Gitee Release（默认仓库 `asouthpark/autointeg`，可用 `GITEE_REPO` 覆盖；未配置 token 时自动跳过；脚本仅用 Python 标准库，支持中文/空格文件名且不输出 token）。
 - **依赖更新**：`.github/dependabot.yml` 每周检查 pip 与 GitHub Actions 依赖更新。
 
 ## 测试

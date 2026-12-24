@@ -24,6 +24,10 @@
   error）；损坏 XML/结构错误报 `E_IPXACT_PARSE`；design XML 跳过并给 `I_IPXACT_SKIPPED_DESIGN` info；
   只读、零写入。
 - 新增 `sync-gitee.yml` 工作流：`main` / tag 推送时同步到 Gitee 镜像（未配置凭据时自动跳过）。
+- 新增 Gitee Release 资产自动同步：`release-build.yml` 在创建/更新 GitHub Release 后，配置了 `GITEE_TOKEN` 即通过
+  `scripts/sync_gitee_release.py`（纯 Python 标准库，Gitee OpenAPI v5）将 `autointeg-*.zip`、`autointeg-*.tar.gz`
+  与 `SHA256SUMS` 幂等上传到 Gitee Release（同名资产跳过，输出文件名/大小/下载 URL，不打印 token；
+  默认仓库 `asouthpark/autointeg`，可用 `GITEE_REPO` 覆盖；未配置 token 时自动跳过）。
 - `release-build.yml` 支持 `v*` tag 触发，构建 Windows/Linux 可执行包并创建/更新 GitHub Release，
   上传 zip/tar.gz 与 `SHA256SUMS`。
 - 源文件统一添加 SPDX 许可头。

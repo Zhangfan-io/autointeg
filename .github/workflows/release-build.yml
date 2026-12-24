@@ -89,7 +89,12 @@ jobs:
     needs: bundle
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    env:
+      GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+      GITEE_REPO: ${{ vars.GITEE_REPO }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download bundle artifacts
         uses: actions/download-artifact@v4
         with:
@@ -122,3 +127,17 @@ jobs:
             echo "Creating release $TAG."
             gh release create "$TAG" "${assets[@]}" --title "$TAG" --generate-notes
           fi
+
+      - name: Sync release assets to Gitee
+        if: env.GITEE_TOKEN != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="${GITEE_REPO:-asouthpark/autointeg}"
+          python3 scripts/sync_gitee_release.py \
+            --repo "$repo" \
+            --tag "${{ github.ref_name }}" \
+            --name "${{ github.ref_name }}" \
+            --token "$GITEE_TOKEN" \
+            --body "Synced from GitHub Release: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}" \
+            dist-release/autointeg-*.zip dist-release/autointeg-*.tar.gz dist-release/SHA256SUMS
