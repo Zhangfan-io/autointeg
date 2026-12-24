@@ -187,10 +187,11 @@ connect demo_soc.fifo_rdata = demo_soc.u_subsys.u_fifo.dout; // output [7:0]
 日常工作台已经覆盖编辑、校验和生成；需要在脚本或批量流程中运行时，可以使用包内的 `autointeg`：
 
 ```text
-autointeg lift    <RTL文件夹> [-o <项目目录>]          # 仅初始化：扫描纯 RTL，生成 rtl.f + 示例 cfg
-autointeg check   <项目目录> [--baseline <baseline.json>] # 结构校验 + 可选连接关系门禁
-autointeg build   <项目目录> [-o <out>]                 # 生成 RTL/filelist/baseline/报告
-autointeg compare <项目目录A> <项目目录B>                # 只比较两个工程的连接关系
+autointeg lift          <RTL文件夹> [-o <项目目录>]          # 仅初始化：扫描纯 RTL，生成 rtl.f + 示例 cfg
+autointeg check         <项目目录> [--baseline <baseline.json>] # 结构校验 + 可选连接关系门禁
+autointeg build         <项目目录> [-o <out>]                 # 生成 RTL/filelist/baseline/报告
+autointeg compare       <项目目录A> <项目目录B>                # 只比较两个工程的连接关系
+autointeg export-ipxact <项目目录> [-o <目录>] [--vendor V] [--library L] [--ip-version V] # 导出 IP-XACT 2014 Component
 ```
 
 - `lift` 未指定 `-o` 时在 RTL 文件夹原地初始化；拒绝覆盖已有 `rtl.f` 或 `design/`。
@@ -198,6 +199,19 @@ autointeg compare <项目目录A> <项目目录B>                # 只比较两�
 - `compare` 比较两个项目目录展开后的连接关系（每个 sink 端点 bit 的驱动表达式 + inout 并接组）；忽略 cfg 排版/注释、wrapper 命名与层级分组。层级新增导致的路径变化直接体现为连接端点新增/删除。退出码 `0` 表示连接关系一致，`1` 表示有差异或项目无效。
 - 退出码：`0` 成功，`1` 校验/baseline/比较发现差异或构建失败或参数指向错误项目，`2` 用法/内部错误。
 - 成功构建把配置哈希、manifest 与报告哈希记录到 `<项目目录>/.autointeg/build-state.json`，报告状态为 `current / stale / missing`（不依赖 mtime）；不再写 `.autointeg/versions/`。
+
+### IP-XACT 2014 导出（`export-ipxact`）
+
+```text
+autointeg export-ipxact <项目目录> [-o <目录>] [--vendor <vendor>] [--library <library>] [--ip-version <version>]
+```
+
+- 复用与 `check`/`build` 相同的工程加载与 elaborate 流程；只做 IP-XACT 2014 **Component**，不生成 Design、busInterface、memoryMap，也不做导入；不改默认 `build` 输出、baseline、manifest 与报告。
+- 每个生成 wrapper（`TopUnit.elab.wrapper_modules`，含顶层 `()`）生成一个 component，RTL 文件写 `<module>.v`（顶层附带 `filelist.f`）；`ProjectDesign.ips` 中的叶子 IP 按 module 名去重后各生成一个 component，RTL 文件写其 `rtl_file_str`。
+- 端口方向映射 `input→in`、`output→out`、`inout→inout`；`width=1` 不写向量，`width>1` 按 IEEE 1685-2014 写入 `<ipxact:wire><ipxact:vectors><ipxact:vector><ipxact:left>msb</ipxact:left><ipxact:right>lsb</ipxact:right></ipxact:vector></ipxact:vectors>`；叶子 IP 中默认可求常量的参数写入 `<ipxact:parameters>`（非常量跳过）。
+- VLNV 默认为 `zhangfan.io` / `autointeg` / `<module>` / `1.0`，可用 `--vendor`、`--library`、`--ip-version` 覆盖；命名空间 `http://www.accellera.org/XMLSchema/IPXACT/1685-2014`，根元素 `<ipxact:component>`。
+- 输出默认写入 `<项目目录>/out/ipxact/<component>.xml`，指定 `-o` 时直接写入该目录；UTF-8、LF、2 空格缩进，component 按名称排序、端口/参数保持声明顺序，连续导出字节一致。
+- 端口位宽无法用常量求值时报告 `E_IPXACT_WIDTH_UNRESOLVED` 并中止；任何错误均零写入且不创建输出目录；退出码 `0/1/2` 与现有命令一致。
 
 ## 构建输出
 
@@ -295,6 +309,7 @@ src/autointeg/frontends/ filelist、pyslang RTL 前端、表达式/配置语法�
 src/autointeg/report/   离线报告（连接关系浏览/连接表/检查诊断）
 src/autointeg/ui/       本地工作台：draft 直接内存校验、canonical 块写回、payload、事务与 HTTP server
 src/autointeg/service.py / cli.py  CLI 与构建流程
+src/autointeg/ipxact/   IP-XACT 2014 Component 导出（wrapper + 唯一叶子 IP）
 packaging/              PyInstaller onedir 打包脚本与入口
 tests/                  单元/集成/CLI/报告/UI/HTTP 测试与夹具
 docs/                   设计（DESIGN.md）、诊断（DIAGNOSTICS.md）、测试（TESTING.md）、发布说明（RELEASE_NOTES.md）
@@ -340,7 +355,7 @@ assets/                 公开仓库中的全屏工作台截图与演示 GIF
 python -m pytest -q
 ```
 
-覆盖路径解析/顶层推断/懒解析、ip 块局部 LHS 与 output 注释、多顶层构建与基线、filelist 指令、CLI 4 命令、报告静态安全、工作台保存门禁与层级操作、HTTP 安全与静态资源语法、演示工程 0 诊断构建。
+覆盖路径解析/顶层推断/懒解析、ip 块局部 LHS 与 output 注释、多顶层构建与基线、filelist 指令、CLI 5 命令、报告静态安全、工作台保存门禁与层级操作、HTTP 安全与静态资源语法、演示工程 0 诊断构建、IP-XACT 2014 导出与默认 build 输出回归。
 
 <p align="center">
   <sub>关键词：自动集成 · RTL 自动集成 · 芯片集成 · 数字前端 · RTL 自动连线 · wrapper 自动生成 · 结构化 RTL 集成 · Verilog / SystemVerilog / SoC · RTL integration · automatic integration · chip integration · wrapper generator · EDA</sub>

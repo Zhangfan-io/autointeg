@@ -15,6 +15,7 @@ from .service import (
     compare_projects,
     counts as _counts,
     diag_lines,
+    export_ipxact,
     has_errors as _has_errors,
     sorted_diags as _sorted_diags,
 )
@@ -155,7 +156,29 @@ def cmd_compare(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
-# argparse: lift / check / build / compare; option names -o and --baseline
+# export-ipxact: IP-XACT 2014 component descriptions
+# ---------------------------------------------------------------------------
+
+def cmd_export_ipxact(args: argparse.Namespace) -> int:
+    result = export_ipxact(
+        args.project, args.output,
+        vendor=args.vendor, library=args.library, ip_version=args.ip_version,
+    )
+    print(f"autointeg export-ipxact {args.project}")
+    if result["ok"]:
+        print(f"  components: {len(result['components'])}")
+        print(f"  out dir: {result['out_dir']}")
+        return 0
+    diags = result["diagnostics"]
+    c = _counts(diags)
+    print(f"  diagnostics: {c['error']} error(s), {c['warning']} warning(s)")
+    if diags:
+        _print_diags_grouped(diags)
+    return int(result.get("exit_code", 1))
+
+
+# ---------------------------------------------------------------------------
+# argparse: lift / check / build / compare / export-ipxact
 # ---------------------------------------------------------------------------
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -186,6 +209,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("project_a", help="first project folder (containing rtl.f and design/)")
     p.add_argument("project_b", help="second project folder (containing rtl.f and design/)")
     p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("export-ipxact", help="export IP-XACT 2014 component descriptions (wrappers + unique leaf IPs)")
+    p.add_argument("project", help="project folder (containing rtl.f and design/)")
+    p.add_argument("-o", dest="output", default=None,
+                   help="output directory (default: <project>/out/ipxact)")
+    p.add_argument("--vendor", default="zhangfan.io", help="IP-XACT vendor (default: zhangfan.io)")
+    p.add_argument("--library", default="autointeg", help="IP-XACT library (default: autointeg)")
+    p.add_argument("--ip-version", dest="ip_version", default="1.0",
+                   help="IP-XACT component version (default: 1.0)")
+    p.set_defaults(func=cmd_export_ipxact)
     return ap
 
 

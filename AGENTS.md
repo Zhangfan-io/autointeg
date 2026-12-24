@@ -2,7 +2,7 @@
 
 ## What this tool is
 
-`autointeg` converts a **folder-driven, path-based integration project** (`rtl.f` + flat distributed `design/*.cfg`) into deterministic structural RTL implementations, `filelist.f`, semantic baseline, offline static report, and compares connection relations between two project folders. Public CLI surface is exactly four commands (`lift`, `check`, `build`, `compare`) and two option names (`-o`, `--baseline`).
+`autointeg` converts a **folder-driven, path-based integration project** (`rtl.f` + flat distributed `design/*.cfg`) into deterministic structural RTL implementations, `filelist.f`, semantic baseline, offline static report, and compares connection relations between two project folders. Public CLI surface is five commands (`lift`, `check`, `build`, `compare`, `export-ipxact`); the first four keep the original option surface (`-o`, `--baseline`), while `export-ipxact` adds `--vendor`, `--library`, `--ip-version` (plus `-o`).
 
 Only one source format exists. There is NO legacy flat cfg compatibility, NO `project.cfg`, NO old `unit "path"` module cfg format, NO legacy wrapper lift/scan anymore, and NO persistent module catalog/cache.
 
@@ -56,12 +56,15 @@ Only one source format exists. There is NO legacy flat cfg compatibility, NO `pr
 ## CLI / launcher
 
 ```
-autointeg lift    <rtl_folder> [-o <project_dir>]
-autointeg check   <project_dir> [--baseline <ref>]
-autointeg build   <project_dir> [-o <out>]
-autointeg compare <project_a> <project_b>
+autointeg lift          <rtl_folder> [-o <project_dir>]
+autointeg check         <project_dir> [--baseline <ref>]
+autointeg build         <project_dir> [-o <out>]
+autointeg compare       <project_a> <project_b>
+autointeg export-ipxact <project_dir> [-o <out_dir>] [--vendor V] [--library L] [--ip-version V]
 autointeg-ui <project_dir-or-pure-rtl-folder> [--port N] [--no-open]
 ```
+
+- `export-ipxact` (private feature branch only): IP-XACT 2014 Component export for every generated wrapper plus unique leaf IP modules; writes `<project>/out/ipxact/<component>.xml` or `-o <out_dir>`; no impact on build outputs/baseline/manifest/report; errors (including `E_IPXACT_WIDTH_UNRESOLVED`) write nothing.
 
 - `lift` is the explicit one-time initializer for pure RTL folders: scans `.v/.sv`, writes `rtl.f` + example `design/<root>_top.cfg` using ip blocks/local LHS/output comments. It refuses to overwrite existing `rtl.f`/`design/`. Parse-all only occurs here; no index/cache persisted.
 - `autointeg-ui` initializes only a completely uninitialized folder (no `rtl.f`, no `design/`); if one exists without the other, hard error (no scanning fallback).

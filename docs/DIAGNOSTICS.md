@@ -70,6 +70,17 @@
 - `POST /api/save` 缺摘要 400、摘要不匹配 409、磁盘配置被外部修改 409、失败零写入并回滚；
 - 层级操作在写入前做路径/冲突/端口校验，写入后重新加载完整项目验证，失败恢复原文件。
 
+## IP-XACT 2014 导出（`export-ipxact`，私有特性分支）
+
+| code | 含义 / 修复 |
+|---|---|
+| `E_IPXACT_WIDTH_UNRESOLVED` | wrapper 端口范围无法用 `E.eval_const(expr, {})` 求值（非常量、非法范围）；导出中止且零写入 |
+| `E_IPXACT_PORT_DIRECTION` | 端口方向不是 `input`/`output`/`inout`，无法映射为 `in`/`out`/`inout` |
+| `E_IPXACT_COMPONENT_COLLISION` | wrapper 名称与叶子 IP module 名称（或同名 wrapper）冲突，无法生成唯一 component 文件名 |
+| `E_IPXACT_EMPTY` | 工程没有可导出/可编译的顶层模块 |
+
+- 任何 `export-ipxact` 错误都返回退出码 `1`，不写出任何 XML，也不创建输出目录。
+
 ## 输出注释不是诊断
 
 canonical cfg 中的 `// input ...`、`// output ... -> ...` 和 `// inout ...` 是只读说明注释，解析器忽略；output 连接由 RHS 引用推导，不依赖注释内容。

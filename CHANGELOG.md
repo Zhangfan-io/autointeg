@@ -7,6 +7,9 @@
 
 ### Added
 
+- 新增 `autointeg export-ipxact <project> [-o OUT] [--vendor] [--library] [--ip-version]`（仅私有 `feature/ipxact` 分支）：
+  导出 IP-XACT 2014 Component（生成的 wrapper + 唯一叶子 IP），默认写到 `<project>/out/ipxact/<component>.xml`，
+  不改默认 `build` 输出、baseline、manifest 与报告；失败零写入。
 - 以 **Apache License 2.0** 开源：新增 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`CONTRIBUTING.md`
   （DCO，无 CLA）、`SECURITY.md`、Issue/PR 模板、Dependabot 配置与 `docs/RELEASE_NOTES.md`。
 - 新增 `sync-gitee.yml` 工作流：`main` / tag 推送时同步到 Gitee 镜像（未配置凭据时自动跳过）。

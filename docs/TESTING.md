@@ -29,6 +29,12 @@
   - 保存保持平铺分散 cfg（`top.cfg`/`wrap.cfg` 不被合并），canonical 块格式含局部 LHS、input/inout 方向/宽度注释与 output 负载注释；
   - 添加实例（参数/文件成员/冲突/父层级/非法名/在 module cfg 中生成块与 output 注释）、encapsulate 路径与连接改写、unwrap 拒绝 IP leaf、删除子树/删空顶层删除 cfg/选新顶层/拒绝删除最后顶层、多顶层切换；
   - 草稿连接关系差异 `draft_connection_diff`：不同 driver 报告 changed_driver（old/new）、仅 naming 差异仍 equivalent、无效草稿 invalid、磁盘外部修改冲突；独立 `compare_external_dirs`：两目录一致/驱动差异/顶层变化、相对路径、无效目录与缺 B 报错；导出 `export_connection_diff` 的 CSV（UTF-8 BOM）/离线 HTML（无脚本无外链）与非法格式；HTTP `/api/compare-draft`、`/api/compare-folder`、`/api/compare-export` token/Host/400 校验。
+- **IP-XACT 2014 导出**（`test_ipxact_export.py`）：
+  - `examples/demo_soc` 导出 9 个 component（3 wrapper + 6 唯一叶子 IP），VLNV 默认值与 CLI 覆盖；
+  - `xml.etree.ElementTree` 断言命名空间、顶层 28 端口的方向/位宽（`gpio_pad` inout `[7:0]`）、与 `ResolvedIp` 一致的叶子端口/参数/文件集、`<vectors><vector>` 2014 结构；
+  - 连续导出字节一致（UTF-8/LF/2 空格、无 CRLF）、特殊字符转义；
+  - 不存在/无效工程返回 1 且不创建输出；`E_IPXACT_WIDTH_UNRESOLVED` 诊断；模块名去重与非常量参数跳过；
+  - CLI `export-ipxact` 成功/失败/用法错误（退出码 0/1/2）；默认 `build_project` 输出集合、manifest、build-state 不受导出影响。
 - **HTTP 安全与 API**：loopback Host/token/CSP/static whitelist；project/endpoints/modules；validate/save/add-instance/hierarchy-op/open-module/build/open-report；固定报告路径；移除旧 `/api/baseline`；400/403/404/409 行为；静态前端标记与 JS 语法。
 - **报告静态**（`test_project_report.py`）：单/多顶层报告链接与锚点完整、每页单一本地 CSS、无内联样式/内联脚本/外链、仅 `signals.html` 使用本地 search JS 与表单、manifest 覆盖、filelist/summary/connections.tsv、检查汇总与诊断锚点、多顶层总览/子报告链接与 wrapper `.v` 链接深度。
 - **初始化与 UI 入口**：`_bootstrap_folder` 对纯 RTL 文件夹初始化，对已有 design 或 rtl.f 的不完整项目报错不扫描。
@@ -43,7 +49,7 @@
 
 ## 4. 验收门槛
 
-- `python -m pytest -q` 全通过（当前 **85 passed**）。
+- `python -m pytest -q` 全通过（当前 **96 passed**，含 `feature/ipxact` 的 11 个 IP-XACT 导出测试）。
 - `node --check src/autointeg/ui/static/app.js` 通过（存在 Node 时）。
 - `examples/demo_soc`：`check` 0 errors / 0 warnings，`build` 成功，`report` 状态 `current`。
 - 公开树脱敏：全仓无内部工程路径/真实项目名残留；公开仓库 `Zhangfan-io/autointeg` 包含中文 README、`assets/` 下的全屏工作台截图（GIF + 3 张 PNG）、`LICENSE`/`NOTICE`/`THIRD_PARTY_NOTICES.md`/`CONTRIBUTING.md`/`SECURITY.md`/`CHANGELOG.md` 等开源文件，以及 Release 的 Windows x64 / Linux x64 可执行包和脱敏演示工程 `soc_demo.zip`；Gitee 为镜像仓库。

@@ -31,6 +31,8 @@ from .analysis.baseline import (
 from .codegen.verilog import render_module
 from .diagnostics import Diagnostic, DiagSink, Severity
 from .frontends.filelist import render_filelist
+from .ipxact.component import collect_components as _collect_ipxact_components
+from .ipxact.writer import render_component as _render_ipxact_component
 from .report.html import build_report_files
 from .project import (
     ProjectDesign,
@@ -673,3 +675,99 @@ def build_project(config_path: str | Path, output: Optional[str | Path] = None) 
     return _build_result(ok=True, exit_code=0, out_dir=out_dir, project_dir=project_dir,
                          stdout_lines=stdout_lines, stderr_lines=stderr_lines, diags=diags,
                          generated=sorted(generated), file_stats=file_stats)
+
+
+# ---------------------------------------------------------------------------
+# IP-XACT 2014 component export
+# ---------------------------------------------------------------------------
+
+def export_ipxact(project_dir: str | Path, out_dir: Optional[str | Path] = None, *,
+                  vendor: str = "zhangfan.io", library: str = "autointeg",
+                  ip_version: str = "1.0") -> dict[str, Any]:
+    """Export IP-XACT 2014 component descriptions for a project folder.
+
+    Reuses :func:`load_project` with elaboration (no flattening): one component
+    per generated wrapper (including the top wrapper) plus one per unique leaf
+    IP module.  Everything is validated and rendered in memory first; on any
+    error nothing is written and the output directory is not created.
+
+    Output defaults to ``<project>/out/ipxact/<component>.xml`` or is written
+    directly into ``out_dir`` when given.
+    """
+    project = Path(project_dir).resolve()
+    sink = DiagSink()
+
+    def fail(diags: list[Diagnostic]) -> dict[str, Any]:
+        ordered = sorted_diags(diags)
+        return {
+            "ok": False,
+            "exit_code": 1,
+            "out_dir": None,
+            "components": [],
+            "diagnostics": ordered,
+            "counts": counts(ordered),
+            "error": "IP-XACT export failed; no files written",
+        }
+
+    design, units = load_project(project, sink, elaborate=True, need_flat=False)
+    diags = list(sink.items)
+    if has_errors(diags) or design is None or not units:
+        if design is not None and not has_errors(diags):
+            sink.error("E_IPXACT_EMPTY", "project has no compilable top modules to export")
+            diags = list(sink.items)
+        return fail(diags)
+    if any(u.elab is None for u in units.values()):
+        if not has_errors(diags):
+            sink.error("E_CFG_SYNTAX", "project could not be fully elaborated")
+            diags = list(sink.items)
+        return fail(diags)
+
+    components = _collect_ipxact_components(
+        design, units, sink, vendor=vendor, library=library, ip_version=ip_version)
+    diags = list(sink.items)
+    if not has_errors(diags) and not components:
+        sink.error("E_IPXACT_EMPTY", "no IP-XACT components were generated")
+        diags = list(sink.items)
+    if has_errors(diags):
+        return fail(diags)
+
+    rendered = {f"{component.name}.xml": _render_ipxact_component(component)
+                for component in components}
+    folded: dict[str, str] = {}
+    for filename in sorted(rendered):
+        key = filename.casefold()
+        if key in folded:
+            sink.error("E_OUTPUT_COLLISION",
+                       f"generated IP-XACT file names collide case-insensitively: "
+                       f"{folded[key]!r} and {filename!r}")
+        folded[key] = filename
+    if has_errors(sink.items):
+        return fail(list(sink.items))
+
+    target = (Path(out_dir).resolve() if out_dir is not None
+              else (project / DEFAULT_OUT / "ipxact").resolve())
+    try:
+        for filename in sorted(rendered):
+            atomic_write(target / filename, rendered[filename])
+    except OSError as exc:
+        sink.error("E_IO", f"failed to write IP-XACT output: {exc}")
+        return {
+            "ok": False,
+            "exit_code": 1,
+            "out_dir": None,
+            "components": [],
+            "diagnostics": sorted_diags(list(sink.items)),
+            "counts": counts(list(sink.items)),
+            "error": "failed to write IP-XACT output",
+        }
+
+    ordered = sorted_diags(diags)
+    return {
+        "ok": True,
+        "exit_code": 0,
+        "out_dir": str(target),
+        "components": [component.name for component in components],
+        "files": [f"{component.name}.xml" for component in components],
+        "diagnostics": ordered,
+        "counts": counts(ordered),
+    }
