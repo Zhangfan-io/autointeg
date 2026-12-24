@@ -27,6 +27,7 @@ import mimetypes
 import os
 import secrets
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -36,7 +37,8 @@ from typing import Any, Optional
 API_BASE = os.environ.get("GITEE_API_BASE", "https://gitee.com/api/v5").rstrip("/")
 USER_AGENT = "autointeg-gitee-release-sync/2.1"
 DEFAULT_TIMEOUT = 120
-UPLOAD_TIMEOUT = 300
+UPLOAD_TIMEOUT = 1800
+UPLOAD_ATTEMPTS = 3
 
 
 class ApiError(Exception):
@@ -219,22 +221,27 @@ def attach_file(repo: str, release_id: Any, token: str, file_path: Path) -> Any:
         "Content-Length": str(len(body)),
         "User-Agent": USER_AGENT,
     }
-    req = urllib.request.Request(f"{API_BASE}{path}", data=body, headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=UPLOAD_TIMEOUT) as resp:
-            return _read_response(resp, "POST", path)
-    except urllib.error.HTTPError as exc:
-        raw = b""
+    last_error = ""
+    for attempt in range(1, UPLOAD_ATTEMPTS + 1):
+        req = urllib.request.Request(f"{API_BASE}{path}", data=body, headers=headers, method="POST")
         try:
-            raw = exc.read()
-        except Exception:
-            pass
-        message = _error_message_from_body(raw) or str(exc.reason or "")
-        raise ApiError(f"HTTP {exc.code} on POST {path}: {message}") from None
-    except urllib.error.URLError as exc:
-        raise ApiError(f"request failed for POST {path}: {exc.reason}") from None
-    except OSError as exc:
-        raise ApiError(f"request failed for POST {path}: {exc}") from None
+            with urllib.request.urlopen(req, timeout=UPLOAD_TIMEOUT) as resp:
+                return _read_response(resp, "POST", path)
+        except urllib.error.HTTPError as exc:
+            raw = b""
+            try:
+                raw = exc.read()
+            except Exception:
+                pass
+            message = _error_message_from_body(raw) or str(exc.reason or "")
+            raise ApiError(f"HTTP {exc.code} on POST {path}: {message}") from None
+        except urllib.error.URLError as exc:
+            last_error = f"request failed for POST {path}: {exc.reason}"
+        except OSError as exc:
+            last_error = f"request failed for POST {path}: {exc}"
+        if attempt < UPLOAD_ATTEMPTS:
+            time.sleep(5 * attempt)
+    raise ApiError(last_error)
 
 
 def _attachment_info(data: Any, fallback: Path) -> dict[str, Any]:
@@ -263,7 +270,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--tag", required=True, help="Release tag_name")
     parser.add_argument("--name", required=True, help="Release display name")
     parser.add_argument("--token", required=True, help="Gitee access token (never printed)")
-    parser.add_argument("--body", default="", help="Release description (used when creating a release)")
+    parser.add_argument("--body", default="", help="Release description (used when creating a release; defaults to a non-empty synced-from-GitHub note)")
     parser.add_argument("--prerelease", action="store_true",
                         help="Mark a newly created release as prerelease")
     parser.add_argument("files", metavar="FILE", nargs="+", help="Files to attach as release assets")
@@ -299,7 +306,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         release = find_release(repo, args.tag, token)
         if release is None:
             created = create_release(
-                repo, tag=args.tag, name=args.name, body=args.body,
+                repo, tag=args.tag, name=args.name, body=args.body or f"Synced from GitHub Release ({args.tag})",
                 prerelease=bool(args.prerelease), token=token,
             )
             release_id = created.get("id")
