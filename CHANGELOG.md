@@ -3,26 +3,26 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/)，
 版本号遵循 [Semantic Versioning](https://semver.org/)。
 
-## [Unreleased]
+## [2.1.0] - 2026-12-24
 
 ### Added
 
-- 新增 `autointeg export-ipxact <project> [-o OUT] [--vendor] [--library] [--ip-version] [--design] [--allow-partial]`（仅私有 `feature/ipxact` 分支）：
-  导出 IP-XACT 2014 Component（生成的 wrapper + 唯一叶子 IP），默认写到 `<project>/out/ipxact/<component>.xml`，
-  不改默认 `build` 输出、baseline、manifest 与报告；失败零写入。
-- 新增 IP-XACT 2014 **Design** 导出（`export-ipxact --design`，仅私有 `feature/ipxact` 分支）：
-  每个顶层生成 `<top>.design.xml`（`componentInstances` 为顶层 wrapper 的直接子实例，`adHocConnections`
-  由顶层 wrapper 网表逐 bit 推导，支持端口/网线、常量 bit select/slice/`+:`/`-:` part-select 对应的 `partSelect`
-  与 `1'b0`/`1'b1` 的 `tiedValue`）；任何不可无损表达的 cfg 连接表达式报告 `E_IPXACT_UNSUPPORTED_EXPR`
-  并默认 exit 1 零写入；`--allow-partial` 可跳过不支持项并在 stdout/结果中列出 skipped。
-- 新增 IP-XACT 2014 Component 一致性校验（`autointeg verify-ipxact <project> <ipxact_dir_or_xml> [--strict]`，仅私有 `feature/ipxact` 分支）：
+- 以 **Apache License 2.0** 开源：新增 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`CONTRIBUTING.md`
+  （DCO，无 CLA）、`SECURITY.md`、Issue/PR 模板、Dependabot 配置与 `docs/RELEASE_NOTES.md`。
+- 新增 IP-XACT 2014 **Component 导出**：`autointeg export-ipxact <project> [-o OUT] [--vendor] [--library] [--ip-version]`
+  为生成的 wrapper 与唯一叶子 IP 生成 `<component>.xml`（端口方向/向量、默认常量参数、fileSets），
+  默认写到 `<project>/out/ipxact/`；不改默认 `build` 输出、baseline、manifest 与报告；失败零写入。
+- 新增 IP-XACT 2014 **Design 导出**：`export-ipxact --design` 为每个顶层生成 `<top>.design.xml`
+  （`componentInstances` 与生成的顶层 wrapper 一致，`adHocConnections` 由顶层 wrapper 网表逐 bit 推导，
+  支持端口/网线、常量 bit select/slice/`+:`/`-:` part-select 对应的 `partSelect` 与 `1'b0`/`1'b1` 的
+  `tiedValue`）；任何不可无损表达的 cfg 连接表达式报告 `E_IPXACT_UNSUPPORTED_EXPR` 并默认 exit 1 零写入；
+  `--allow-partial` 可跳过不支持项并在 stdout/结果中列出 skipped。
+- 新增 IP-XACT 2014 **Component 一致性校验**：`autointeg verify-ipxact <project> <ipxact_dir_or_xml> [--strict]`
   按 component name 比较外部 IP-XACT 2014 component 与 RTL 派生组件（wrapper + 唯一叶子 IP）的端口
   （名称/方向/位宽/left/right，忽略顺序）与参数（仅字面量）；缺失组件报 `W_IPXACT_MISSING_COMPONENT`，
   端口差异报 `E_IPXACT_MISMATCH`，参数缺失/不一致报 `W_IPXACT_PARAM_MISMATCH`（`--strict` 将两类警告升为
   error）；损坏 XML/结构错误报 `E_IPXACT_PARSE`；design XML 跳过并给 `I_IPXACT_SKIPPED_DESIGN` info；
   只读、零写入。
-- 以 **Apache License 2.0** 开源：新增 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`CONTRIBUTING.md`
-  （DCO，无 CLA）、`SECURITY.md`、Issue/PR 模板、Dependabot 配置与 `docs/RELEASE_NOTES.md`。
 - 新增 `sync-gitee.yml` 工作流：`main` / tag 推送时同步到 Gitee 镜像（未配置凭据时自动跳过）。
 - `release-build.yml` 支持 `v*` tag 触发，构建 Windows/Linux 可执行包并创建/更新 GitHub Release，
   上传 zip/tar.gz 与 `SHA256SUMS`。
@@ -33,6 +33,7 @@
 - README 合并公开仓库与源码仓库内容，补充源码安装、许可、贡献、生成物归属、CI/Release 说明。
 - 移除内部工程路径与内部文档，新增面向公开的 `docs/RELEASE_NOTES.md`。
 - 测试夹具统一更名为 `legacy_demo`。
+- CLI 命令扩展为 6 个：`lift` / `check` / `build` / `compare` / `export-ipxact` / `verify-ipxact`。
 
 ## [2.0.4] - 2026
 

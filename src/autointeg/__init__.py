@@ -2,4 +2,4 @@
 # Copyright (c) 2026 Zhangfan
 """autointeg: declarative RTL integration wrapper generator."""
 
-__version__ = "2.0.4"
+__version__ = "2.1.0"

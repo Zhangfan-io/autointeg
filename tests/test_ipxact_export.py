@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Zhangfan
-"""Tests for IP-XACT 2014 component export (private feature/ipxact branch)."""
+"""Tests for IP-XACT 2014 component export."""
 from __future__ import annotations
 
 import shutil

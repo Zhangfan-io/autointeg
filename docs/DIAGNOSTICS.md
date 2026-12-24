@@ -70,7 +70,7 @@
 - `POST /api/save` 缺摘要 400、摘要不匹配 409、磁盘配置被外部修改 409、失败零写入并回滚；
 - 层级操作在写入前做路径/冲突/端口校验，写入后重新加载完整项目验证，失败恢复原文件。
 
-## IP-XACT 2014 导出（`export-ipxact`，私有特性分支）
+## IP-XACT 2014 导出（`export-ipxact`）
 
 | code | 含义 / 修复 |
 |---|---|
@@ -86,7 +86,7 @@
 - `export-ipxact --design --allow-partial` 遇到不支持的 cfg 连接表达式时退出码 `0`，受支持部分正常导出，被跳过项在 stdout 以 `skipped: N` 与明细行汇报，并出现在返回结果 `skipped`（`top`/`file`/`line`/`column`/`endpoint`/`expression`/`reason`/`message`）。
 - `--allow-partial` 未同时指定 `--design` 属于用法错误，退出码 `2`。
 
-## IP-XACT 2014 Component 一致性校验（`verify-ipxact`，私有特性分支）
+## IP-XACT 2014 Component 一致性校验（`verify-ipxact`）
 
 | code | severity | 含义 / 修复 |
 |---|---|---|

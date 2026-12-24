@@ -25,8 +25,8 @@
 
 | 平台 | 下载 | 说明 |
 |---|---|---|
-| Windows x64 | [autointeg-2.0.4-win-x64.zip](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.0.4-win-x64.zip) | 解压即用 |
-| Linux x64 | [autointeg-2.0.4-linux-x64.tar.gz](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.0.4-linux-x64.tar.gz) | `tar -xzf` 解压 |
+| Windows x64 | [autointeg-2.1.0-win-x64.zip](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.1.0-win-x64.zip) | 解压即用 |
+| Linux x64 | [autointeg-2.1.0-linux-x64.tar.gz](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.1.0-linux-x64.tar.gz) | `tar -xzf` 解压 |
 | 演示工程 | [soc_demo.zip](https://github.com/Zhangfan-io/autointeg/releases/latest/download/soc_demo.zip) | 脱敏后的示例项目 |
 
 可执行程序压缩包内包含 `autointeg-ui`（本地工作台）和 `autointeg`（命令行）两个可执行文件，二者共用同目录下的 `_internal/`，移动时保持相对位置不变。

@@ -35,13 +35,13 @@
   - 连续导出字节一致（UTF-8/LF/2 空格、无 CRLF）、特殊字符转义；
   - 不存在/无效工程返回 1 且不创建输出；`E_IPXACT_WIDTH_UNRESOLVED` 诊断；模块名去重与非常量参数跳过；
   - CLI `export-ipxact` 成功/失败/用法错误（退出码 0/1/2）；默认 `build_project` 输出集合、manifest、build-state 不受导出影响。
-- **IP-XACT 2014 Design 导出**（`test_ipxact_design.py`，`feature/ipxact`）：
+- **IP-XACT 2014 Design 导出**（`test_ipxact_design.py`）：
   - `examples/demo_soc --design`：9 component + `demo_soc.design.xml`；2 个 `componentInstances`（`u_periph`→`demo_soc__h_u_periph`、`u_subsys`→`demo_soc__h_u_subsys`）；28 条 `adHocConnections` 与顶层 wrapper 的 30 个内部端口/28 个顶层端口一一对应（`clk`/`rst_n` 共享网络、`gpio_pad` inout、`u_subsys.u_fifo_din`↔`uart_tx_data` 等断言）；
   - 连续导出字节一致（UTF-8/LF/2 空格）；默认 component-only 导出与默认 `build_project` 输出/manifest/build-state 不受 `--design` 影响；
   - 临时工程覆盖：常量 slice/bit-select/`+:` part-select → `partSelect`、内部 wire 合并、`1'b0`/`1'b1` → `tiedValue`、交叉位选不被错误合并为向量连接、中间层级 wrapper 实例与 wrapper 端口连接；
   - 不支持表达式（拼接、复制、取反、位运算、归约、三目、多位常量）默认报告 `E_IPXACT_UNSUPPORTED_EXPR`（带 cfg 文件:行号、端点、表达式）并 exit 1 零写入（已有输出目录不被修改）；`_classify_cfg_expr` 覆盖动态位选/非常量 part-select；`--allow-partial` 跳过并在 skipped/stdout 汇报；
   - 顶层直属实例非默认参数覆盖 `E_IPXACT_UNSUPPORTED_PARAM`；CLI `--design`/`--allow-partial` 汇总与用法错误（exit 2）；多顶层各生成 design 且引用各自 wrapper/leaf component。
-- **IP-XACT 2014 Component 一致性校验**（`test_ipxact_verify.py`，`feature/ipxact`）：
+- **IP-XACT 2014 Component 一致性校验**（`test_ipxact_verify.py`）：
   - `export-ipxact` 生成的 demo_soc 9 个 component 全部 `OK`、exit 0、0 error/0 warning，details 含名称/文件/VLNV/状态；带 design XML 的目录仍通过并产生 `I_IPXACT_SKIPPED_DESIGN` info；校验前后工程与输出目录字节不变；
   - 端口篡改：方向（`dout out→in`）、位宽（`[7:0]→[15:0]`）、等宽不同 range（`[7:0]→[8:1]`）、缺端口、额外端口 → `E_IPXACT_MISMATCH`（含 component/port/期望/实际/文件名）exit 1；端口顺序反转不算错误；
   - 删除 component → `W_IPXACT_MISSING_COMPONENT` 默认 warning/exit 0，`--strict` 升为 error/exit 1（诊断码不变）；单个 XML 文件输入时其余 8 个 component 报 missing；
@@ -63,7 +63,7 @@
 
 ## 4. 验收门槛
 
-- `python -m pytest -q` 全通过（当前 **130 passed**，含 `feature/ipxact` 的 11 个 IP-XACT Component 测试、17 个 IP-XACT Design 测试与 17 个 IP-XACT 一致性校验测试）。
+- `python -m pytest -q` 全通过（当前 **130 passed**，含 11 个 IP-XACT Component 测试、17 个 IP-XACT Design 测试与 17 个 IP-XACT 一致性校验测试）。
 - `node --check src/autointeg/ui/static/app.js` 通过（存在 Node 时）。
 - `examples/demo_soc`：`check` 0 errors / 0 warnings，`build` 成功，`report` 状态 `current`。
 - 公开树脱敏：全仓无内部工程路径/真实项目名残留；公开仓库 `Zhangfan-io/autointeg` 包含中文 README、`assets/` 下的全屏工作台截图（GIF + 3 张 PNG）、`LICENSE`/`NOTICE`/`THIRD_PARTY_NOTICES.md`/`CONTRIBUTING.md`/`SECURITY.md`/`CHANGELOG.md` 等开源文件，以及 Release 的 Windows x64 / Linux x64 可执行包和脱敏演示工程 `soc_demo.zip`；Gitee 为镜像仓库。
