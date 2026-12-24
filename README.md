@@ -192,6 +192,7 @@ autointeg check         <项目目录> [--baseline <baseline.json>] # 结构校�
 autointeg build         <项目目录> [-o <out>]                 # 生成 RTL/filelist/baseline/报告
 autointeg compare       <项目目录A> <项目目录B>                # 只比较两个工程的连接关系
 autointeg export-ipxact <项目目录> [-o <目录>] [--vendor V] [--library L] [--ip-version V] [--design] [--allow-partial] # 导出 IP-XACT 2014 Component（--design 额外导出 Design）
+autointeg verify-ipxact <项目目录> <IP-XACT目录或XML> [--strict]            # 校验外部 IP-XACT Component 与 RTL 是否一致（只读）
 ```
 
 - `lift` 未指定 `-o` 时在 RTL 文件夹原地初始化；拒绝覆盖已有 `rtl.f` 或 `design/`。
@@ -219,6 +220,22 @@ autointeg export-ipxact <项目目录> [-o <目录>] [--vendor <vendor>] [--libr
 - 输出默认写入 `<项目目录>/out/ipxact/<component>.xml` 与 `<top>.design.xml`，指定 `-o` 时直接写入该目录；UTF-8、LF、2 空格缩进，component 按名称排序、design 按顶层排序、端口/参数保持声明顺序，连续导出字节一致。`--design` 的 stdout 汇总 `components`、`designs`、`component refs`、`connections`、`skipped`。
 - 端口位宽无法用常量求值时报告 `E_IPXACT_WIDTH_UNRESOLVED` 并中止；任何错误均零写入且不创建输出目录；退出码 `0/1/2` 与现有命令一致。
 - 范围限制：Design 只导出每个顶层自身（镜像顶层 wrapper 的直属实例与连接）；中间层级 wrapper 组件内部连接由其 RTL fileSet（`<module>.v`）承载，不再单独生成 design；不做 DesignConfiguration 引用、busInterface 或地址映射。
+
+### IP-XACT 2014 一致性校验（`verify-ipxact`）
+
+```text
+autointeg verify-ipxact <项目目录> <IP-XACT目录或XML> [--strict]
+```
+
+用于 IP 交付前检查外部 IP-XACT 2014 component 描述与当前工程 RTL 是否一致，也为后续导入打基础（当前只做 component 校验，只读、不改写任何文件）：
+
+- 输入：单个 XML 文件或目录；目录递归扫描 `*.xml`（按相对路径排序）。按 2014 namespace 解析、不依赖前缀（任意前缀或默认 namespace 均可）；`<ipxact:design>` 文件跳过并给出 info 诊断 `I_IPXACT_SKIPPED_DESIGN`；XML 格式错误/非 2014 组件/缺 VLNV 或端口结构非法报告 `E_IPXACT_PARSE`（带文件名与行列），不抛栈。
+- 期望值：复用 `export-ipxact` 的 `collect_components`（生成 wrapper + 唯一叶子 IP）；按 **component name** 匹配，提取外部 component 的 VLNV（写入 details）但不因 VLNV 不同报错。
+- 端口：按 name 匹配（顺序不同不算错误）；缺失/多余端口、方向不同、位宽/`left`/`right` 不同均报 `E_IPXACT_MISMATCH`（消息含 component、port、期望值与实际值）；标量端口按 1 bit / `[0:0]` 比较。
+- 参数：只比较 RTL 侧可求常量的默认参数；IP-XACT 缺少该参数或字面量与期望值不同报 `W_IPXACT_PARAM_MISMATCH`（支持十进制、`0x/0b/0o` 与 Verilog 字面量如 `8'h08`，按数值比较）；非字面量值（如 `BASE_WIDTH*2`、`$clog2(16)`）跳过不误报；多余的 IP-XACT 参数忽略。
+- 缺失组件（RTL 有而 IP-XACT 没有）：默认 warning `W_IPXACT_MISSING_COMPONENT`，`--strict` 时把该诊断与 `W_IPXACT_PARAM_MISMATCH` 的 severity 升为 error（诊断码不变）。
+- stdout 汇总：每个 component 一行 `OK` / `MISMATCH` / `MISSING`（附来源文件），随后给出 `mismatch: N error(s), warning: M warning(s)` 与分组诊断。退出码：`0` 无 error；`1` 工程无效、存在 error 或校验失败；`2` 用法/内部错误。`--strict` 下缺失组件/参数不一致返回 `1`。
+- 返回字典（`service.verify_ipxact`）：`{ok, exit_code, checked, mismatch_count, warning_count, diagnostics, details}`；`mismatch_count` 为 error 级别诊断数，`warning_count` 为 warning 级别诊断数，`details` 按 RTL component 名称列出状态、来源文件、VLNV 与 issues。
 
 ## 构建输出
 
@@ -316,7 +333,7 @@ src/autointeg/frontends/ filelist、pyslang RTL 前端、表达式/配置语法�
 src/autointeg/report/   离线报告（连接关系浏览/连接表/检查诊断）
 src/autointeg/ui/       本地工作台：draft 直接内存校验、canonical 块写回、payload、事务与 HTTP server
 src/autointeg/service.py / cli.py  CLI 与构建流程
-src/autointeg/ipxact/   IP-XACT 2014 Component / Design 导出（wrapper、唯一叶子 IP、顶层 Design）
+src/autointeg/ipxact/   IP-XACT 2014 Component / Design 导出与 Component 一致性校验（verify）
 packaging/              PyInstaller onedir 打包脚本与入口
 tests/                  单元/集成/CLI/报告/UI/HTTP 测试与夹具
 docs/                   设计（DESIGN.md）、诊断（DIAGNOSTICS.md）、测试（TESTING.md）、发布说明（RELEASE_NOTES.md）
@@ -362,7 +379,7 @@ assets/                 公开仓库中的全屏工作台截图与演示 GIF
 python -m pytest -q
 ```
 
-覆盖路径解析/顶层推断/懒解析、ip 块局部 LHS 与 output 注释、多顶层构建与基线、filelist 指令、CLI 5 命令、报告静态安全、工作台保存门禁与层级操作、HTTP 安全与静态资源语法、演示工程 0 诊断构建、IP-XACT 2014 Component/Design 导出与默认 build 输出回归。
+覆盖路径解析/顶层推断/懒解析、ip 块局部 LHS 与 output 注释、多顶层构建与基线、filelist 指令、CLI 6 命令、报告静态安全、工作台保存门禁与层级操作、HTTP 安全与静态资源语法、演示工程 0 诊断构建、IP-XACT 2014 Component/Design 导出、Component 一致性校验与默认 build 输出回归。
 
 <p align="center">
   <sub>关键词：自动集成 · RTL 自动集成 · 芯片集成 · 数字前端 · RTL 自动连线 · wrapper 自动生成 · 结构化 RTL 集成 · Verilog / SystemVerilog / SoC · RTL integration · automatic integration · chip integration · wrapper generator · EDA</sub>

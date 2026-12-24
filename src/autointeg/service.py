@@ -35,6 +35,7 @@ from .ipxact.component import collect_components as _collect_ipxact_components
 from .ipxact.design import collect_designs as _collect_ipxact_designs
 from .ipxact.writer import render_component as _render_ipxact_component
 from .ipxact.writer import render_design as _render_ipxact_design
+from .ipxact.verify import verify_ipxact_components as _verify_ipxact_components
 from .report.html import build_report_files
 from .project import (
     ProjectDesign,
@@ -814,3 +815,66 @@ def export_ipxact(project_dir: str | Path, out_dir: Optional[str | Path] = None,
             "skipped": skipped,
         })
     return result
+
+
+# ---------------------------------------------------------------------------
+# IP-XACT 2014 component verification (read-only)
+# ---------------------------------------------------------------------------
+
+def verify_ipxact(project_dir: str | Path, ipxact_dir: str | Path, *,
+                  strict: bool = False) -> dict[str, Any]:
+    """Verify IP-XACT 2014 component XML against RTL-derived components.
+
+    Reuses :func:`load_project` (elaborate, no flattening) and the wrapper/leaf
+    component collection used by :func:`export_ipxact`.  ``ipxact_dir`` may be
+    a single XML file or a directory recursively scanned for ``*.xml``; design
+    XML files are skipped with an info diagnostic.  Components are matched by
+    component name; ports by name (order is ignored); parameters compare
+    literal values only (non-literal IP-XACT values are skipped).
+
+    ``strict=True`` promotes ``W_IPXACT_MISSING_COMPONENT`` and
+    ``W_IPXACT_PARAM_MISMATCH`` diagnostics to error severity (codes unchanged).
+    ``mismatch_count`` counts error-severity diagnostics, ``warning_count``
+    counts warning-severity diagnostics.  This function never writes files.
+    """
+    project = Path(project_dir).resolve()
+    sink = DiagSink()
+
+    def build_result(diags: list[Diagnostic], *, checked: int = 0,
+                     details: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
+        ordered = sorted_diags(diags)
+        errors = sum(1 for d in ordered if d.severity == Severity.ERROR)
+        warnings = sum(1 for d in ordered if d.severity == Severity.WARNING)
+        ok = errors == 0
+        return {
+            "ok": ok,
+            "exit_code": 0 if ok else 1,
+            "checked": checked,
+            "mismatch_count": errors,
+            "warning_count": warnings,
+            "diagnostics": ordered,
+            "details": list(details or []),
+        }
+
+    design, units = load_project(project, sink, elaborate=True, need_flat=False)
+    diags = list(sink.items)
+    if has_errors(diags) or design is None or not units:
+        if design is not None and not has_errors(diags):
+            sink.error("E_IPXACT_EMPTY", "project has no compilable top modules to verify")
+            diags = list(sink.items)
+        return build_result(diags)
+    if any(u.elab is None for u in units.values()):
+        if not has_errors(diags):
+            sink.error("E_CFG_SYNTAX", "project could not be fully elaborated")
+            diags = list(sink.items)
+        return build_result(diags)
+
+    components = _collect_ipxact_components(design, units, sink)
+    diags = list(sink.items)
+    if has_errors(diags):
+        return build_result(diags)
+
+    result = _verify_ipxact_components(components, ipxact_dir, strict=strict)
+    return build_result(list(diags) + list(result["diagnostics"]),
+                        checked=int(result["checked"]),
+                        details=list(result["details"]))

@@ -50,22 +50,28 @@ connect second.q = second.u_fifo.q;
     return tmp_path
 
 
-def test_cli_surface_is_five_commands_and_option_names():
+def test_cli_surface_is_six_commands_and_option_names():
     ap = build_arg_parser()
     sub_action = next(a for a in ap._actions if a.dest == "command")
     commands = sorted(sub_action.choices.keys())
-    assert commands == ["build", "check", "compare", "export-ipxact", "lift"]
+    assert commands == ["build", "check", "compare", "export-ipxact", "lift", "verify-ipxact"]
     option_strings = set()
     for action in ap._actions:
         option_strings.update(action.option_strings)
     for name, p in sub_action.choices.items():
-        for action in p._actions:
-            if name == "export-ipxact":
-                # export-ipxact adds --vendor/--library/--ip-version only
+        if name == "export-ipxact":
+            # export-ipxact adds --vendor/--library/--ip-version/--design/--allow-partial only
+            for action in p._actions:
                 assert all(o in {"-h", "--help", "-o", "--vendor", "--library", "--ip-version",
                                  "--design", "--allow-partial"}
                            for o in action.option_strings)
-                continue
+            continue
+        if name == "verify-ipxact":
+            # verify-ipxact adds --strict only
+            for action in p._actions:
+                assert all(o in {"-h", "--help", "--strict"} for o in action.option_strings)
+            continue
+        for action in p._actions:
             option_strings.update(action.option_strings)
     bare_long_opts = {o for o in option_strings if o.startswith("--") and o != "--help"}
     short_opts = {o for o in option_strings if o.startswith("-") and not o.startswith("--")}

@@ -41,6 +41,14 @@
   - 临时工程覆盖：常量 slice/bit-select/`+:` part-select → `partSelect`、内部 wire 合并、`1'b0`/`1'b1` → `tiedValue`、交叉位选不被错误合并为向量连接、中间层级 wrapper 实例与 wrapper 端口连接；
   - 不支持表达式（拼接、复制、取反、位运算、归约、三目、多位常量）默认报告 `E_IPXACT_UNSUPPORTED_EXPR`（带 cfg 文件:行号、端点、表达式）并 exit 1 零写入（已有输出目录不被修改）；`_classify_cfg_expr` 覆盖动态位选/非常量 part-select；`--allow-partial` 跳过并在 skipped/stdout 汇报；
   - 顶层直属实例非默认参数覆盖 `E_IPXACT_UNSUPPORTED_PARAM`；CLI `--design`/`--allow-partial` 汇总与用法错误（exit 2）；多顶层各生成 design 且引用各自 wrapper/leaf component。
+- **IP-XACT 2014 Component 一致性校验**（`test_ipxact_verify.py`，`feature/ipxact`）：
+  - `export-ipxact` 生成的 demo_soc 9 个 component 全部 `OK`、exit 0、0 error/0 warning，details 含名称/文件/VLNV/状态；带 design XML 的目录仍通过并产生 `I_IPXACT_SKIPPED_DESIGN` info；校验前后工程与输出目录字节不变；
+  - 端口篡改：方向（`dout out→in`）、位宽（`[7:0]→[15:0]`）、等宽不同 range（`[7:0]→[8:1]`）、缺端口、额外端口 → `E_IPXACT_MISMATCH`（含 component/port/期望/实际/文件名）exit 1；端口顺序反转不算错误；
+  - 删除 component → `W_IPXACT_MISSING_COMPONENT` 默认 warning/exit 0，`--strict` 升为 error/exit 1（诊断码不变）；单个 XML 文件输入时其余 8 个 component 报 missing；
+  - 参数改值/删除 → `W_IPXACT_PARAM_MISMATCH` 默认 warning、`--strict` 升为 error；Verilog 字面量 `8'h08` 数值等价通过；非字面量 `BASE_WIDTH*2` 跳过不误报；`parse_literal` 单测覆盖十进制/0x/0b/Verilog 字面量与非字面量；
+  - 损坏 XML、错误根元素/namespace、缺 VLNV → `E_IPXACT_PARSE`（带文件名/位置，不抛栈）；不存在目标 → `E_FILE_NOT_FOUND`；工程无效 → exit 1 且不改文件；
+  - 命名空间前缀改写（`x:`）与默认 namespace 均可解析；目录递归扫描（子目录组件 + design 跳过 + 多余 IP-XACT component 忽略）；
+  - CLI 输出 `OK/MISMATCH/MISSING` 汇总、诊断与退出码 0/1/2（缺参数），`--strict` 行为；默认 `build_project` / `export-ipxact` 行为与 manifest/build-state 回归不变。
 - **HTTP 安全与 API**：loopback Host/token/CSP/static whitelist；project/endpoints/modules；validate/save/add-instance/hierarchy-op/open-module/build/open-report；固定报告路径；移除旧 `/api/baseline`；400/403/404/409 行为；静态前端标记与 JS 语法。
 - **报告静态**（`test_project_report.py`）：单/多顶层报告链接与锚点完整、每页单一本地 CSS、无内联样式/内联脚本/外链、仅 `signals.html` 使用本地 search JS 与表单、manifest 覆盖、filelist/summary/connections.tsv、检查汇总与诊断锚点、多顶层总览/子报告链接与 wrapper `.v` 链接深度。
 - **初始化与 UI 入口**：`_bootstrap_folder` 对纯 RTL 文件夹初始化，对已有 design 或 rtl.f 的不完整项目报错不扫描。
@@ -55,7 +63,7 @@
 
 ## 4. 验收门槛
 
-- `python -m pytest -q` 全通过（当前 **113 passed**，含 `feature/ipxact` 的 11 个 IP-XACT Component 测试与 17 个 IP-XACT Design 测试）。
+- `python -m pytest -q` 全通过（当前 **130 passed**，含 `feature/ipxact` 的 11 个 IP-XACT Component 测试、17 个 IP-XACT Design 测试与 17 个 IP-XACT 一致性校验测试）。
 - `node --check src/autointeg/ui/static/app.js` 通过（存在 Node 时）。
 - `examples/demo_soc`：`check` 0 errors / 0 warnings，`build` 成功，`report` 状态 `current`。
 - 公开树脱敏：全仓无内部工程路径/真实项目名残留；公开仓库 `Zhangfan-io/autointeg` 包含中文 README、`assets/` 下的全屏工作台截图（GIF + 3 张 PNG）、`LICENSE`/`NOTICE`/`THIRD_PARTY_NOTICES.md`/`CONTRIBUTING.md`/`SECURITY.md`/`CHANGELOG.md` 等开源文件，以及 Release 的 Windows x64 / Linux x64 可执行包和脱敏演示工程 `soc_demo.zip`；Gitee 为镜像仓库。

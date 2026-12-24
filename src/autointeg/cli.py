@@ -18,6 +18,7 @@ from .service import (
     export_ipxact,
     has_errors as _has_errors,
     sorted_diags as _sorted_diags,
+    verify_ipxact,
 )
 
 # ---------------------------------------------------------------------------
@@ -195,7 +196,28 @@ def cmd_export_ipxact(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
-# argparse: lift / check / build / compare / export-ipxact
+# verify-ipxact: IP-XACT 2014 component coherency check (read-only)
+# ---------------------------------------------------------------------------
+
+def cmd_verify_ipxact(args: argparse.Namespace) -> int:
+    result = verify_ipxact(args.project, args.ipxact_dir, strict=bool(getattr(args, "strict", False)))
+    print(f"autointeg verify-ipxact {args.project} {args.ipxact_dir}")
+    print(f"  checked: {result['checked']} component(s)")
+    labels = {"ok": "OK", "mismatch": "MISMATCH", "missing": "MISSING"}
+    for item in result["details"]:
+        label = labels.get(item["status"], item["status"].upper())
+        suffix = f"  ({item['file']})" if item.get("file") else ""
+        print(f"  {label:<8} {item['name']}{suffix}")
+    print(f"  mismatch: {result['mismatch_count']} error(s), "
+          f"warning: {result['warning_count']} warning(s)")
+    if result["diagnostics"]:
+        _print_diags_grouped(result["diagnostics"])
+    print("  result: OK" if result["ok"] else "  result: MISMATCH")
+    return 0 if result["ok"] else int(result.get("exit_code", 1))
+
+
+# ---------------------------------------------------------------------------
+# argparse: lift / check / build / compare / export-ipxact / verify-ipxact
 # ---------------------------------------------------------------------------
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -242,6 +264,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
                    help="with --design: skip unsupported cfg connection expressions instead of "
                         "failing (skipped connections are listed in the summary)")
     p.set_defaults(func=cmd_export_ipxact)
+
+    p = sub.add_parser("verify-ipxact",
+                       help="verify IP-XACT 2014 component XML against RTL-derived components (read-only)")
+    p.add_argument("project", help="project folder (containing rtl.f and design/)")
+    p.add_argument("ipxact_dir",
+                   help="IP-XACT XML file or directory (recursively scanned for *.xml; design files are skipped)")
+    p.add_argument("--strict", action="store_true",
+                   help="treat missing components and parameter mismatches as errors instead of warnings")
+    p.set_defaults(func=cmd_verify_ipxact)
     return ap
 
 

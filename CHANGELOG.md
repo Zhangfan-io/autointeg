@@ -15,6 +15,12 @@
   由顶层 wrapper 网表逐 bit 推导，支持端口/网线、常量 bit select/slice/`+:`/`-:` part-select 对应的 `partSelect`
   与 `1'b0`/`1'b1` 的 `tiedValue`）；任何不可无损表达的 cfg 连接表达式报告 `E_IPXACT_UNSUPPORTED_EXPR`
   并默认 exit 1 零写入；`--allow-partial` 可跳过不支持项并在 stdout/结果中列出 skipped。
+- 新增 IP-XACT 2014 Component 一致性校验（`autointeg verify-ipxact <project> <ipxact_dir_or_xml> [--strict]`，仅私有 `feature/ipxact` 分支）：
+  按 component name 比较外部 IP-XACT 2014 component 与 RTL 派生组件（wrapper + 唯一叶子 IP）的端口
+  （名称/方向/位宽/left/right，忽略顺序）与参数（仅字面量）；缺失组件报 `W_IPXACT_MISSING_COMPONENT`，
+  端口差异报 `E_IPXACT_MISMATCH`，参数缺失/不一致报 `W_IPXACT_PARAM_MISMATCH`（`--strict` 将两类警告升为
+  error）；损坏 XML/结构错误报 `E_IPXACT_PARSE`；design XML 跳过并给 `I_IPXACT_SKIPPED_DESIGN` info；
+  只读、零写入。
 - 以 **Apache License 2.0** 开源：新增 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`CONTRIBUTING.md`
   （DCO，无 CLA）、`SECURITY.md`、Issue/PR 模板、Dependabot 配置与 `docs/RELEASE_NOTES.md`。
 - 新增 `sync-gitee.yml` 工作流：`main` / tag 推送时同步到 Gitee 镜像（未配置凭据时自动跳过）。

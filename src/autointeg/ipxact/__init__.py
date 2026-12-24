@@ -25,20 +25,34 @@ from .model import (
     ipxact_direction,
 )
 from .writer import render_component, render_design
+from .verify import (
+    IpxactComponentSpec,
+    IpxactPortSpec,
+    load_ipxact_components,
+    parse_literal,
+    verify_components,
+    verify_ipxact_components,
+)
 
 __all__ = [
     "IPXACT_2014_NS",
     "IpxactComponent",
     "IpxactComponentInstance",
+    "IpxactComponentSpec",
     "IpxactConnection",
     "IpxactDesign",
     "IpxactFile",
     "IpxactParameter",
     "IpxactPort",
     "IpxactPortReference",
+    "IpxactPortSpec",
     "collect_components",
     "collect_designs",
     "ipxact_direction",
+    "load_ipxact_components",
+    "parse_literal",
     "render_component",
     "render_design",
+    "verify_components",
+    "verify_ipxact_components",
 ]

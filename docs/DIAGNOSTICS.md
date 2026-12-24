@@ -86,6 +86,22 @@
 - `export-ipxact --design --allow-partial` 遇到不支持的 cfg 连接表达式时退出码 `0`，受支持部分正常导出，被跳过项在 stdout 以 `skipped: N` 与明细行汇报，并出现在返回结果 `skipped`（`top`/`file`/`line`/`column`/`endpoint`/`expression`/`reason`/`message`）。
 - `--allow-partial` 未同时指定 `--design` 属于用法错误，退出码 `2`。
 
+## IP-XACT 2014 Component 一致性校验（`verify-ipxact`，私有特性分支）
+
+| code | severity | 含义 / 修复 |
+|---|---|---|
+| `E_IPXACT_PARSE` | error | IP-XACT XML 格式错误：非法 XML、根元素不在 2014 namespace、非 component（design 除外，会跳过）、缺 VLNV 元素、端口/参数结构非法、重复端口/参数/组件定义；span 带 `文件:行:列`，不抛栈 |
+| `W_IPXACT_MISSING_COMPONENT` | warning（`--strict` 时 error） | RTL 派生组件在 IP-XACT 输入中缺失（按 component name 匹配；RTL 有而 IP-XACT 没有） |
+| `E_IPXACT_MISMATCH` | error | 端口缺失/多余、方向不一致、位宽或 `left`/`right` 不一致；消息含 component、port、期望值与实际值，span 指向对应 IP-XACT 文件 |
+| `W_IPXACT_PARAM_MISMATCH` | warning（`--strict` 时 error） | IP-XACT 缺少 RTL 常量默认参数，或字面量值按数值比较不一致；非字面量 IP-XACT 值（如 `BASE*2`、`$clog2(16)`）跳过不报；多余 IP-XACT 参数忽略 |
+| `I_IPXACT_SKIPPED_DESIGN` | info | 输入目录中的 `<ipxact:design>` XML 被忽略（本命令只校验 component） |
+
+- 退出码：`0` 无 error（warning/info 不影响成功）；`1` 工程加载/elaborate 失败、IP-XACT 解析失败或存在 error；`2` 用法/内部错误。
+- `--strict` 只把 `W_IPXACT_MISSING_COMPONENT` 与 `W_IPXACT_PARAM_MISMATCH` 的 severity 升为 error，**诊断码保持不变**。
+- 目标路径不存在报 `E_FILE_NOT_FOUND`；目录递归扫描 `*.xml`（按相对路径排序）；也可直接传单个 XML 文件。
+- 只读命令：不创建/修改任何文件（工程、out/、IP-XACT 目录均不变）；`mismatch_count` = error 级别诊断数，`warning_count` = warning 级别诊断数。
+- 端口按 name 匹配，声明顺序不同不算错误；component 只按 `name` 匹配，VLNV 提取到 `details` 但不因 vendor/library/version 不同报错。
+
 ## 输出注释不是诊断
 
 canonical cfg 中的 `// input ...`、`// output ... -> ...` 和 `// inout ...` 是只读说明注释，解析器忽略；output 连接由 RHS 引用推导，不依赖注释内容。

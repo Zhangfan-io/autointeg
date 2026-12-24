@@ -2,7 +2,7 @@
 
 ## What this tool is
 
-`autointeg` converts a **folder-driven, path-based integration project** (`rtl.f` + flat distributed `design/*.cfg`) into deterministic structural RTL implementations, `filelist.f`, semantic baseline, offline static report, and compares connection relations between two project folders. Public CLI surface is five commands (`lift`, `check`, `build`, `compare`, `export-ipxact`); the first four keep the original option surface (`-o`, `--baseline`), while `export-ipxact` adds `--vendor`, `--library`, `--ip-version` (plus `-o`).
+`autointeg` converts a **folder-driven, path-based integration project** (`rtl.f` + flat distributed `design/*.cfg`) into deterministic structural RTL implementations, `filelist.f`, semantic baseline, offline static report, and compares connection relations between two project folders. Public CLI surface is six commands (`lift`, `check`, `build`, `compare`, `export-ipxact`, `verify-ipxact`); the first four keep the original option surface (`-o`, `--baseline`), `export-ipxact` adds `--vendor`, `--library`, `--ip-version`, `--design`, `--allow-partial` (plus `-o`), and `verify-ipxact` adds `--strict`.
 
 Only one source format exists. There is NO legacy flat cfg compatibility, NO `project.cfg`, NO old `unit "path"` module cfg format, NO legacy wrapper lift/scan anymore, and NO persistent module catalog/cache.
 
@@ -61,11 +61,13 @@ autointeg check         <project_dir> [--baseline <ref>]
 autointeg build         <project_dir> [-o <out>]
 autointeg compare       <project_a> <project_b>
 autointeg export-ipxact <project_dir> [-o <out_dir>] [--vendor V] [--library L] [--ip-version V] [--design] [--allow-partial]
+autointeg verify-ipxact <project_dir> <ipxact_dir_or_xml> [--strict]
 autointeg-ui <project_dir-or-pure-rtl-folder> [--port N] [--no-open]
 ```
 
 - `export-ipxact` (private feature branch only): IP-XACT 2014 Component export for every generated wrapper plus unique leaf IP modules; writes `<project>/out/ipxact/<component>.xml` or `-o <out_dir>`; no impact on build outputs/baseline/manifest/report; errors (including `E_IPXACT_WIDTH_UNRESOLVED`) write nothing.
 - `export-ipxact --design` additionally writes `<top>.design.xml` per top: `componentInstances` are the direct children of the generated top wrapper (leaf or hierarchy-wrapper component refs), and `adHocConnections` are derived bit-accurately from the top wrapper netlist (port/wire + constant bit-select/slice/part-select + 1'b0/1'b1 `tiedValue`). Any other cfg connection expression is `E_IPXACT_UNSUPPORTED_EXPR` (fail-fast, zero writes); `--allow-partial` (requires `--design`) skips unsupported connections and reports them as `skipped`. Direct-child non-default parameter overrides are `E_IPXACT_UNSUPPORTED_PARAM`. Nested wrapper internals are not exported as separate designs.
+- `verify-ipxact` (private feature branch only, read-only): loads `collect_components` (wrappers + unique leaf IPs) and compares against external IP-XACT 2014 component XML from a file or recursively scanned directory (design XML skipped with `I_IPXACT_SKIPPED_DESIGN`). Matches by component name, ports by name (order ignored), parameters by literal value (non-literal IP-XACT values skipped). Codes: `E_IPXACT_PARSE` (malformed XML/component), `W_IPXACT_MISSING_COMPONENT` (missing RTL component; `--strict` promotes to error), `E_IPXACT_MISMATCH` (missing/extra port, direction, width/left/right), `W_IPXACT_PARAM_MISMATCH` (missing/value mismatch; `--strict` promotes to error; code unchanged). Exit 0 no errors / 1 errors or invalid project / 2 usage; never writes files.
 
 - `lift` is the explicit one-time initializer for pure RTL folders: scans `.v/.sv`, writes `rtl.f` + example `design/<root>_top.cfg` using ip blocks/local LHS/output comments. It refuses to overwrite existing `rtl.f`/`design/`. Parse-all only occurs here; no index/cache persisted.
 - `autointeg-ui` initializes only a completely uninitialized folder (no `rtl.f`, no `design/`); if one exists without the other, hard error (no scanning fallback).
