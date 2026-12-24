@@ -7,11 +7,13 @@
 
 ### Added
 
+- 新增 regtools ↔ autointeg 端到端闭环回归（`tests/test_regtools_closure.py` + `tests/fixtures/regtools_ip/`）：固定 regtools main（v1.1.0，commit 4373988）由 `examples/access_kinds.ir.json --bus apb` 生成的 RTL（`access_kinds_apb_rf.v`）、IP-XACT 2014/2022 component（VLNV `zhangfan.io/autointeg/access_kinds_apb_rf/1.0`，含 22 个 model ports、`DW`/`AW` 参数、fileSets 与 memoryMap）及最小 autointeg 工程 `reg_top.u_reg`；验证 2014/2022 导出 Design 的 `componentRef` VLNV 与 regtools XML 一致、wrapper/leaf 端口与参数口径一致，并用 autointeg 导出 wrapper + regtools 原始 component XML 运行 `verify-ipxact` 得到 0 error / 0 warning、`access_kinds_apb_rf` OK；fixture 再生成命令见 `docs/TESTING.md`。
 - IP-XACT 2022 支持：`export-ipxact` 新增 `--ipxact-version 2014|2022`（默认 `2014`，2014 输出与历史版本逐字节一致；同时作用于 Component 与 `--design` Design；2022 输出遵循 IEEE 1685-2022 命名空间与结构，例如 Design 的 `internalPortReference` 使用 `componentInstanceRef` 属性）；`verify-ipxact` 自动识别并接受 2014 与 2022 component XML，目录可混放两种版本；新增 `tests/test_ipxact_2022.py`。
 - Release 流程新增 Python **sdist + wheel** 构建（安装 `build` 并运行 `python -m build`），纳入 GitHub Release 资产、`SHA256SUMS` 与 Gitee 同步列表；wheel 内置 `autointeg/ui/static/*` 静态资源，可直接 `pip install`；`release` job 设置 `timeout-minutes: 360`。
 
 ### Changed
 
+- `verify-ipxact` 解析 IP-XACT component 的 vector `left`/`right` 时支持引用本 component 的字面量参数（例如 regtools XML 的 `<left>DW</left>` / `<left>AW</left>`），按参数值解析后再与 RTL 端口范围/位宽比较；未知引用或非字面量参数值仍报 `E_IPXACT_PARSE`。
 - Gitee Release 资产同步加固：`scripts/sync_gitee_release.py` 单文件上传超时延长到 `7200` 秒、失败最多重试 3 次，上传前后输出 UTC 时间戳/已耗时/文件大小（不打印 token），保持同名资产幂等跳过；`release-build.yml` 先同步 `SHA256SUMS` + wheel + sdist 小文件，再同步大体积 zip / linux tar.gz。
 - Gitee 镜像链接更新为 `https://gitee.com/asouthpark/autointeg`（README/RELEASE_NOTES），`sync-gitee.yml` 默认 Gitee 仓库与用户名更新为 `asouthpark`。
 

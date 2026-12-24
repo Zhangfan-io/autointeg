@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Zhangfan
-"""IP-XACT 2014 component verification against RTL-derived components.
+"""IP-XACT 2014/2022 component verification against RTL-derived components.
 
-Reads one IP-XACT 2014 ``<ipxact:component>`` XML file, or recursively scans a
-directory of ``*.xml`` files, and compares each component (matched by component
-name) with the components derived from the project RTL (generated wrappers +
-unique leaf IP modules via :func:`autointeg.ipxact.component.collect_components`).
+Reads one IP-XACT 2014/2022 ``<ipxact:component>`` XML file, or recursively
+scans a directory of ``*.xml`` files, and compares each component (matched by
+component name) with the components derived from the project RTL (generated
+wrappers + unique leaf IP modules via
+:func:`autointeg.ipxact.component.collect_components`).
 
 Checks:
   * missing RTL component in IP-XACT -> ``W_IPXACT_MISSING_COMPONENT`` (warning,
@@ -17,9 +18,12 @@ Checks:
     non-literal IP-XACT values (e.g. ``WIDTH*2``) are skipped
   * malformed XML / malformed component -> ``E_IPXACT_PARSE``
 
-Only the IEEE 1685-2014 namespace is recognised (regardless of the prefix used
-in the document); XML ``design`` documents are ignored with an info diagnostic
-``I_IPXACT_SKIPPED_DESIGN``.  All XML parsing uses the standard library only.
+Both IEEE 1685-2014 and 1685-2022 namespaces are recognised (regardless of the
+prefix used in the document); XML ``design`` documents are ignored with an info
+diagnostic ``I_IPXACT_SKIPPED_DESIGN``.  Vector ``left``/``right`` bounds may be
+integer literals or literal component parameter references (e.g. ``DW``/``AW``
+as emitted by regtools), resolved from the component's ``<parameters>`` before
+comparison.  All XML parsing uses the standard library only.
 """
 from __future__ import annotations
 
@@ -114,7 +118,28 @@ def _text(parent: ET.Element, local: str, ns: str) -> Optional[str]:
     return value if value else None
 
 
-def _parse_port(port: ET.Element, file: str, ns: str, sink: DiagSink) -> Optional[IpxactPortSpec]:
+_PARAM_REF_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]*$")
+
+
+def _resolve_vector_bound(text: str, parameters: Optional[dict[str, str]] = None) -> Optional[int]:
+    """Resolve a vector bound: integer literal, Verilog literal or parameter name.
+
+    Regtools emits parameter names (``DW``/``AW``) in ``<left>/<right>`` when
+    the RTL port range uses module parameters; substitute the component's
+    literal parameter value so the range can be compared with RTL-resolved
+    port bounds.
+    """
+    value = parse_literal(text)
+    if value is not None:
+        return value
+    name = (text or "").strip()
+    if parameters and _PARAM_REF_RE.match(name) and name in parameters:
+        return parse_literal(parameters[name])
+    return None
+
+
+def _parse_port(port: ET.Element, file: str, ns: str, sink: DiagSink,
+                parameters: Optional[dict[str, str]] = None) -> Optional[IpxactPortSpec]:
     name = _text(port, "name", ns)
     if not name:
         sink.error("E_IPXACT_PARSE", f"{file}: port is missing <ipxact:name>", _file_span(file))
@@ -142,13 +167,13 @@ def _parse_port(port: ET.Element, file: str, ns: str, sink: DiagSink) -> Optiona
         vec = vectors[0]
         left_txt = (vec.findtext(_q(ns, "left")) or "").strip()
         right_txt = (vec.findtext(_q(ns, "right")) or "").strip()
-        try:
-            left = int(left_txt, 10)
-            right = int(right_txt, 10)
-        except ValueError:
+        left = _resolve_vector_bound(left_txt, parameters)
+        right = _resolve_vector_bound(right_txt, parameters)
+        if left is None or right is None:
             sink.error("E_IPXACT_PARSE",
                        f"{file}: port '{name}' has non-integer vector range "
-                       f"left='{left_txt}' right='{right_txt}'", _file_span(file))
+                       f"left='{left_txt}' right='{right_txt}' (not an integer literal "
+                       f"or literal component parameter)", _file_span(file))
             return None
         if left < 0 or right < 0:
             sink.error("E_IPXACT_PARSE",
@@ -157,6 +182,38 @@ def _parse_port(port: ET.Element, file: str, ns: str, sink: DiagSink) -> Optiona
             return None
         width = abs(left - right) + 1
     return IpxactPortSpec(name=name, direction=direction, width=width, left=left, right=right)
+
+
+def _parse_parameters(root: ET.Element, file: str, ns: str, component_name: str,
+                      sink: DiagSink) -> Optional[dict[str, str]]:
+    params: dict[str, str] = {}
+    bad = False
+    for param_el in root.findall(f"{_q(ns, 'parameters')}/{_q(ns, 'parameter')}"):
+        pname_el = param_el.find(_q(ns, "name"))
+        pvalue_el = param_el.find(_q(ns, "value"))
+        pname = (pname_el.text or "").strip() if pname_el is not None else ""
+        if not pname:
+            sink.error("E_IPXACT_PARSE",
+                       f"{file}: component '{component_name}' has a parameter without a name",
+                       _file_span(file))
+            bad = True
+            continue
+        if pvalue_el is None:
+            sink.error("E_IPXACT_PARSE",
+                       f"{file}: component '{component_name}' parameter '{pname}' has no <ipxact:value>",
+                       _file_span(file))
+            bad = True
+            continue
+        if pname in params:
+            sink.error("E_IPXACT_PARSE",
+                       f"{file}: component '{component_name}' has duplicate parameter name '{pname}'",
+                       _file_span(file))
+            bad = True
+            continue
+        params[pname] = (pvalue_el.text or "").strip()
+    if bad:
+        return None
+    return params
 
 
 def _parse_component(root: ET.Element, file: str, ns: str,
@@ -175,10 +232,14 @@ def _parse_component(root: ET.Element, file: str, ns: str,
                    f"{', '.join(missing)}", _file_span(file))
         return None
 
+    params = _parse_parameters(root, file, ns, vlnv["name"], sink)
+    if params is None:
+        return None
+
     ports: dict[str, IpxactPortSpec] = {}
     bad = False
     for port_el in root.findall(f"{_q(ns, 'model')}/{_q(ns, 'ports')}/{_q(ns, 'port')}"):
-        port = _parse_port(port_el, file, ns, sink)
+        port = _parse_port(port_el, file, ns, sink, params)
         if port is None:
             bad = True
             continue
@@ -189,33 +250,6 @@ def _parse_component(root: ET.Element, file: str, ns: str,
             bad = True
             continue
         ports[port.name] = port
-    if bad:
-        return None
-
-    params: dict[str, str] = {}
-    for param_el in root.findall(f"{_q(ns, 'parameters')}/{_q(ns, 'parameter')}"):
-        pname_el = param_el.find(_q(ns, "name"))
-        pvalue_el = param_el.find(_q(ns, "value"))
-        pname = (pname_el.text or "").strip() if pname_el is not None else ""
-        if not pname:
-            sink.error("E_IPXACT_PARSE",
-                       f"{file}: component '{vlnv['name']}' has a parameter without a name",
-                       _file_span(file))
-            bad = True
-            continue
-        if pvalue_el is None:
-            sink.error("E_IPXACT_PARSE",
-                       f"{file}: component '{vlnv['name']}' parameter '{pname}' has no <ipxact:value>",
-                       _file_span(file))
-            bad = True
-            continue
-        if pname in params:
-            sink.error("E_IPXACT_PARSE",
-                       f"{file}: component '{vlnv['name']}' has duplicate parameter name '{pname}'",
-                       _file_span(file))
-            bad = True
-            continue
-        params[pname] = (pvalue_el.text or "").strip()
     if bad:
         return None
 

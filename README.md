@@ -245,6 +245,20 @@ autointeg verify-ipxact <项目目录> <IP-XACT目录或XML> [--strict]
 - 缺失组件（RTL 有而 IP-XACT 没有）：默认 warning `W_IPXACT_MISSING_COMPONENT`，`--strict` 时把该诊断与 `W_IPXACT_PARAM_MISMATCH` 的 severity 升为 error（诊断码不变）。
 - stdout 汇总：每个 component 一行 `OK` / `MISMATCH` / `MISSING`（附来源文件），随后给出 `mismatch: N error(s), warning: M warning(s)` 与分组诊断。退出码：`0` 无 error；`1` 工程无效、存在 error 或校验失败；`2` 用法/内部错误。`--strict` 下缺失组件/参数不一致返回 `1`。
 - 返回字典（`service.verify_ipxact`）：`{ok, exit_code, checked, mismatch_count, warning_count, diagnostics, details}`；`mismatch_count` 为 error 级别诊断数，`warning_count` 为 warning 级别诊断数，`details` 按 RTL component 名称列出状态、来源文件、VLNV 与 issues。
+- regtools 兼容：regtools 生成的 component XML 可能在 vector `left`/`right` 中使用参数名（如 `<left>DW</left>`、`<left>AW</left>`）；`verify-ipxact` 会按该 component `<parameters>` 中的字面量值解析符号范围，再与 RTL 端口范围/位宽比较；参数缺失或值非字面量仍报 `E_IPXACT_PARSE`。
+- 端到端闭环回归：`tests/test_regtools_closure.py` 使用 `tests/fixtures/regtools_ip/` 中固定的 regtools main（v1.1.0 / commit 4373988）`examples/access_kinds.ir.json --bus apb` 生成物（RTL、2014/2022 IP-XACT component 与最小 `reg_top` 工程），验证 autointeg `export-ipxact --design`（2014 默认与 2022）的 `componentRef` VLNV 与 regtools XML 一致、端口/参数口径一致，以及 autointeg wrapper + regtools 原始 component XML 的 `verify-ipxact` 闭环为 0 error / 0 warning 且叶子 component `access_kinds_apb_rf` OK。fixture 再生成命令（在 regtools 仓库根目录执行）：
+
+```bash
+PYTHONPATH=src python -m regtools generate examples/access_kinds.ir.json --emit rtl --bus apb --out <tmp>/rtl
+PYTHONPATH=src python -m regtools generate examples/access_kinds.ir.json --emit ipxact --bus apb \
+    --ipxact-name access_kinds_apb_rf --ipxact-version 2014 --out <tmp>/x2014
+PYTHONPATH=src python -m regtools generate examples/access_kinds.ir.json --emit ipxact --bus apb \
+    --ipxact-name access_kinds_apb_rf --ipxact-version 2022 --out <tmp>/x2022
+# 产物：<tmp>/rtl/access_kinds/access_kinds_apb_rf.v
+#       <tmp>/x2014/access_kinds/access_kinds.xml -> tests/fixtures/regtools_ip/access_kinds_2014.xml
+#       <tmp>/x2022/access_kinds/access_kinds.xml -> tests/fixtures/regtools_ip/access_kinds_2022.xml
+# RTL 复制到 tests/fixtures/regtools_ip/rtl/ 与 tests/fixtures/regtools_ip/project/rtl/
+```
 
 ## 构建输出
 
@@ -389,7 +403,7 @@ assets/                 公开仓库中的全屏工作台截图与演示 GIF
 python -m pytest -q
 ```
 
-覆盖路径解析/顶层推断/懒解析、ip 块局部 LHS 与 output 注释、多顶层构建与基线、filelist 指令、CLI 6 命令、报告静态安全、工作台保存门禁与层级操作、HTTP 安全与静态资源语法、演示工程 0 诊断构建、IP-XACT 2014/2022 Component/Design 导出、Component 一致性校验与默认 build 输出回归。
+覆盖路径解析/顶层推断/懒解析、ip 块局部 LHS 与 output 注释、多顶层构建与基线、filelist 指令、CLI 6 命令、报告静态安全、工作台保存门禁与层级操作、HTTP 安全与静态资源语法、演示工程 0 诊断构建、IP-XACT 2014/2022 Component/Design 导出、Component 一致性校验、regtools 生成 RTL + IP-XACT 的 2014/2022 端到端闭环与默认 build 输出回归。
 
 <p align="center">
   <sub>关键词：自动集成 · RTL 自动集成 · 芯片集成 · 数字前端 · RTL 自动连线 · wrapper 自动生成 · 结构化 RTL 集成 · Verilog / SystemVerilog / SoC · RTL integration · automatic integration · chip integration · wrapper generator · EDA</sub>
