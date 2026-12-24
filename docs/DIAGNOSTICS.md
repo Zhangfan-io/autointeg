@@ -70,7 +70,7 @@
 - `POST /api/save` 缺摘要 400、摘要不匹配 409、磁盘配置被外部修改 409、失败零写入并回滚；
 - 层级操作在写入前做路径/冲突/端口校验，写入后重新加载完整项目验证，失败恢复原文件。
 
-## IP-XACT 2014 导出（`export-ipxact`）
+## IP-XACT 2014 / 2022 导出（`export-ipxact`）
 
 | code | 含义 / 修复 |
 |---|---|
@@ -81,16 +81,18 @@
 | `E_IPXACT_UNSUPPORTED_EXPR` | `--design`：cfg 连接表达式无法无损表达为 IP-XACT `adHocConnections`（拼接 `{}`、复制、取反/归约/位运算、三目、动态位选、非常量 part-select、多位常量等）；诊断带 cfg 文件:行号/端点/表达式。默认导出中止、零写入；`--allow-partial` 时跳过并写入 `skipped` 列表 |
 | `E_IPXACT_UNSUPPORTED_PARAM` | `--design`：顶层 wrapper 直接子实例带非默认参数覆盖，而当前不导出 `configurableElementValues`；覆盖值等于 component 默认值时允许 |
 | `E_IPXACT_DESIGN` | `--design` 结构性失败：找不到顶层 wrapper、component 未导出、实例端口元数据缺失、同一顶层实例重名等 |
+| `E_IPXACT_VERSION` | `export_ipxact` 服务 API 收到不支持的 `ipxact_version`（仅 `2014`/`2022`；CLI 层由 argparse `choices` 直接返回 exit 2） |
 
+- `export-ipxact` 支持 `--ipxact-version 2014|2022`（默认 `2014`，2014 输出逐字节不变）；`2022` 使用 `http://www.accellera.org/XMLSchema/IPXACT/1685-2022` 命名空间，Component/Design 均按 1685-2022 schema 输出（Design 的 `internalPortReference` 使用 `componentInstanceRef` 属性）。
 - 任何 `export-ipxact` 错误都返回退出码 `1`，不写出任何 XML（component 与 design 都不写），也不创建输出目录。
 - `export-ipxact --design --allow-partial` 遇到不支持的 cfg 连接表达式时退出码 `0`，受支持部分正常导出，被跳过项在 stdout 以 `skipped: N` 与明细行汇报，并出现在返回结果 `skipped`（`top`/`file`/`line`/`column`/`endpoint`/`expression`/`reason`/`message`）。
 - `--allow-partial` 未同时指定 `--design` 属于用法错误，退出码 `2`。
 
-## IP-XACT 2014 Component 一致性校验（`verify-ipxact`）
+## IP-XACT 2014 / 2022 Component 一致性校验（`verify-ipxact`）
 
 | code | severity | 含义 / 修复 |
 |---|---|---|
-| `E_IPXACT_PARSE` | error | IP-XACT XML 格式错误：非法 XML、根元素不在 2014 namespace、非 component（design 除外，会跳过）、缺 VLNV 元素、端口/参数结构非法、重复端口/参数/组件定义；span 带 `文件:行:列`，不抛栈 |
+| `E_IPXACT_PARSE` | error | IP-XACT XML 格式错误：非法 XML、根元素不在 2014/2022 namespace、非 component（design 除外，会跳过）、缺 VLNV 元素、端口/参数结构非法、重复端口/参数/组件定义；span 带 `文件:行:列`，不抛栈 |
 | `W_IPXACT_MISSING_COMPONENT` | warning（`--strict` 时 error） | RTL 派生组件在 IP-XACT 输入中缺失（按 component name 匹配；RTL 有而 IP-XACT 没有） |
 | `E_IPXACT_MISMATCH` | error | 端口缺失/多余、方向不一致、位宽或 `left`/`right` 不一致；消息含 component、port、期望值与实际值，span 指向对应 IP-XACT 文件 |
 | `W_IPXACT_PARAM_MISMATCH` | warning（`--strict` 时 error） | IP-XACT 缺少 RTL 常量默认参数，或字面量值按数值比较不一致；非字面量 IP-XACT 值（如 `BASE*2`、`$clog2(16)`）跳过不报；多余 IP-XACT 参数忽略 |
@@ -100,6 +102,7 @@
 - `--strict` 只把 `W_IPXACT_MISSING_COMPONENT` 与 `W_IPXACT_PARAM_MISMATCH` 的 severity 升为 error，**诊断码保持不变**。
 - 目标路径不存在报 `E_FILE_NOT_FOUND`；目录递归扫描 `*.xml`（按相对路径排序）；也可直接传单个 XML 文件。
 - 只读命令：不创建/修改任何文件（工程、out/、IP-XACT 目录均不变）；`mismatch_count` = error 级别诊断数，`warning_count` = warning 级别诊断数。
+- 自动识别 IP-XACT 2014 与 2022 命名空间（按 namespace URI，不依赖前缀）；同一目录内可混放两种版本的 component XML，同名 component 重复定义仍报 `E_IPXACT_PARSE`；两版的 design XML 均以 `I_IPXACT_SKIPPED_DESIGN` 跳过。
 - 端口按 name 匹配，声明顺序不同不算错误；component 只按 `name` 匹配，VLNV 提取到 `details` 但不因 vendor/library/version 不同报错。
 
 ## 输出注释不是诊断

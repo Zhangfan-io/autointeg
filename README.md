@@ -17,7 +17,7 @@
 
 `autointeg` 是面向结构化 Verilog RTL 的自动集成工具：从 **RTL filelist + 文件夹内分散的路径式 cfg** 出发，校验层次/端口/位宽/连接，生成 Verilog-2001 结构 wrapper、`filelist.f`、语义 baseline 与离线静态审查报告，并支持比较两个工程目录的连接关系；同时提供本地浏览器配置工作台。
 
-> **Gitee 镜像**：<https://gitee.com/zhangfan-io/autointeg>（占位链接，待镜像同步后生效；主仓为 GitHub `Zhangfan-io/autointeg`）。代码镜像及 **Release 资产**（`zip` / `tar.gz` / `SHA256SUMS`）在发布时自动同步到 Gitee：仓库由 `.github/workflows/sync-gitee.yml` 同步，Release 资产由 `.github/workflows/release-build.yml` 中的 `Sync release assets to Gitee` 步骤通过 `scripts/sync_gitee_release.py` 上传（配置 `GITEE_TOKEN` 后生效，未配置时自动跳过；Gitee 仓库默认 `asouthpark/autointeg`，可用仓库变量 `GITEE_REPO` 覆盖）。
+> **Gitee 镜像**：<https://gitee.com/asouthpark/autointeg>（主仓为 GitHub `Zhangfan-io/autointeg`）。代码镜像及 **Release 资产**（`autointeg-*.zip` / `autointeg-*.tar.gz` / `*.whl` / `SHA256SUMS`）在发布时自动同步到 Gitee：仓库由 `.github/workflows/sync-gitee.yml` 同步，Release 资产由 `.github/workflows/release-build.yml` 中的 `Sync release assets to Gitee` 步骤通过 `scripts/sync_gitee_release.py` 上传（配置 `GITEE_TOKEN` 后生效，未配置时自动跳过；Gitee 仓库默认 `asouthpark/autointeg`，可用仓库变量 `GITEE_REPO` 覆盖）。同步顺序为先传 `SHA256SUMS`、wheel、sdist 等小文件，再传大体积的 zip / linux tar.gz；大文件在慢速链路上可能需要 10 分钟以上（单文件上传超时 2 小时、失败最多重试 3 次），已存在的同名资产会自动跳过（幂等）。
 
 ## 下载与运行
 
@@ -41,6 +41,14 @@ autointeg-ui.exe soc_demo      # Windows
 浏览器会自动打开工作台。把路径换成自己的 RTL 文件夹或工程目录也可以：纯 RTL 文件夹会在首次启动时初始化成项目，已有 `rtl.f` 与 `design/` 的工程直接加载。工作台只监听 `127.0.0.1`，启动时生成随机访问 token，并启用 Host 校验和 CSP。
 
 后续版本的 Release 会随附 `SHA256SUMS` 校验文件，可用 `sha256sum -c SHA256SUMS` 校验下载的归档。
+
+Release 同时提供 Python 包（sdist 与 wheel）：`autointeg-<version>.tar.gz` 与 `autointeg-<version>-py3-none-any.whl`（wheel 已内置工作台 `autointeg/ui/static/*` 静态资源），可直接用 pip 安装：
+
+```bash
+pip install autointeg-2.1.0-py3-none-any.whl   # 或 autointeg-2.1.0.tar.gz
+python -m autointeg --version
+python -m autointeg --help
+```
 
 ## 从源码安装与运行
 
@@ -191,7 +199,7 @@ autointeg lift          <RTL文件夹> [-o <项目目录>]          # 仅初始�
 autointeg check         <项目目录> [--baseline <baseline.json>] # 结构校验 + 可选连接关系门禁
 autointeg build         <项目目录> [-o <out>]                 # 生成 RTL/filelist/baseline/报告
 autointeg compare       <项目目录A> <项目目录B>                # 只比较两个工程的连接关系
-autointeg export-ipxact <项目目录> [-o <目录>] [--vendor V] [--library L] [--ip-version V] [--design] [--allow-partial] # 导出 IP-XACT 2014 Component（--design 额外导出 Design）
+autointeg export-ipxact <项目目录> [-o <目录>] [--vendor V] [--library L] [--ip-version V] [--ipxact-version 2014|2022] [--design] [--allow-partial] # 导出 IP-XACT Component（--design 额外导出 Design）
 autointeg verify-ipxact <项目目录> <IP-XACT目录或XML> [--strict]            # 校验外部 IP-XACT Component 与 RTL 是否一致（只读）
 ```
 
@@ -201,35 +209,36 @@ autointeg verify-ipxact <项目目录> <IP-XACT目录或XML> [--strict]         
 - 退出码：`0` 成功，`1` 校验/baseline/比较发现差异或构建失败或参数指向错误项目，`2` 用法/内部错误。
 - 成功构建把配置哈希、manifest 与报告哈希记录到 `<项目目录>/.autointeg/build-state.json`，报告状态为 `current / stale / missing`（不依赖 mtime）；不再写 `.autointeg/versions/`。
 
-### IP-XACT 2014 导出（`export-ipxact`）
+### IP-XACT 2014 / 2022 导出（`export-ipxact`）
 
 ```text
 autointeg export-ipxact <项目目录> [-o <目录>] [--vendor <vendor>] [--library <library>] \
-    [--ip-version <version>] [--design] [--allow-partial]
+    [--ip-version <version>] [--ipxact-version 2014|2022] [--design] [--allow-partial]
 ```
 
 - 复用与 `check`/`build` 相同的工程加载与 elaborate 流程；不改默认 `build`/`check`/`compare` 输出、baseline、manifest 与报告；不改 UI；纯标准库实现。
-- **Component（默认行为）**：每个生成 wrapper（`TopUnit.elab.wrapper_modules`，含顶层 `()`）生成一个 component，RTL 文件写 `<module>.v`（顶层附带 `filelist.f`）；`ProjectDesign.ips` 中的叶子 IP 按 module 名去重后各生成一个 component，RTL 文件写其 `rtl_file_str`。端口方向映射 `input→in`、`output→out`、`inout→inout`；`width=1` 不写向量，`width>1` 按 IEEE 1685-2014 写入 `<ipxact:wire><ipxact:vectors><ipxact:vector><ipxact:left>msb</ipxact:left><ipxact:right>lsb</ipxact:right></ipxact:vector></ipxact:vectors>`；叶子 IP 中默认可求常量的参数写入 `<ipxact:parameters>`（非常量跳过）。
+- **IP-XACT 版本**：`--ipxact-version` 可选 `2014`（默认，IEEE 1685-2014，输出与历史版本逐字节一致）或 `2022`（IEEE 1685-2022，同时作用于 Component 与 `--design` Design）。2014 命名空间为 `http://www.accellera.org/XMLSchema/IPXACT/1685-2014`，2022 为 `http://www.accellera.org/XMLSchema/IPXACT/1685-2022`；两者端口/向量/参数/fileSets 结构一致，2022 Design 的 `internalPortReference` 按 2022 schema 使用 `componentInstanceRef` 属性。
+- **Component（默认行为）**：每个生成 wrapper（`TopUnit.elab.wrapper_modules`，含顶层 `()`）生成一个 component，RTL 文件写 `<module>.v`（顶层附带 `filelist.f`）；`ProjectDesign.ips` 中的叶子 IP 按 module 名去重后各生成一个 component，RTL 文件写其 `rtl_file_str`。端口方向映射 `input→in`、`output→out`、`inout→inout`；`width=1` 不写向量，`width>1` 写入 `<ipxact:wire><ipxact:vectors><ipxact:vector><ipxact:left>msb</ipxact:left><ipxact:right>lsb</ipxact:right></ipxact:vector></ipxact:vectors>`（2014 与 2022 结构相同）；叶子 IP 中默认可求常量的参数写入 `<ipxact:parameters>`（非常量跳过）。
 - **Design（`--design`）**：为每个顶层额外生成 `<top>.design.xml`（根 `<ipxact:design>`，VLNV = `vendor`/`library`/`<top>`/`version`，与 component 对齐）。
   - 实例树与生成的顶层 wrapper 一致：`componentInstances` 是顶层 wrapper 的直接子实例——顶层直属 leaf IP，或中间层级 wrapper（`<top>__h_<path>`）component；`componentRef` 的 VLNV 指向本次导出的 component。
   - `adHocConnections` 从顶层 wrapper 网表逐 bit 精确推导（端口、内部 wire、`assign`、实例端口连接）：同一网络上的端口 bit 合并为一个连接（`conn_N`）；部分端口用 `<partSelect><range><left>/<right>` 表达；`1'b0`/`1'b1` 常量用 `<tiedValue>0|1</tiedValue>` 表达（仅允许驱动 sink：实例 input 或顶层 output）。
   - 只接受可无损表达的 cfg 连接表达式：`PathRef`（含常量 bit select、slice、常量 `+:`/`-:` part-select）与 1-bit 常量 `1'b0`/`1'b1`。拼接 `{}`、复制、取反/归约/位运算、三目、动态位选、非常量 part-select、多位常量等一律不猜测转换：报告 `E_IPXACT_UNSUPPORTED_EXPR`（带 cfg 文件:行号、端点、表达式），默认 exit 1 且整体零写入（component 与 design 都不写）。
   - `--allow-partial`（需同时指定 `--design`，否则 exit 2）：跳过不支持的 cfg 连接，生成其余受支持部分，并在 stdout 与返回结果的 `skipped` 中列出被跳过的连接（文件、行号、端点、表达式、原因）；exit 0。
   - 顶层直属子实例带非默认参数覆盖时，因未导出 `configurableElementValues`，报告 `E_IPXACT_UNSUPPORTED_PARAM` 并 fail-fast（覆盖值等于 component 默认值时允许）。
-- VLNV 默认为 `zhangfan.io` / `autointeg` / `<module 或 top>` / `1.0`，可用 `--vendor`、`--library`、`--ip-version` 覆盖；命名空间 `http://www.accellera.org/XMLSchema/IPXACT/1685-2014`。
+- VLNV 默认为 `zhangfan.io` / `autointeg` / `<module 或 top>` / `1.0`，可用 `--vendor`、`--library`、`--ip-version` 覆盖；命名空间为 `http://www.accellera.org/XMLSchema/IPXACT/1685-2014`（默认）或 `http://www.accellera.org/XMLSchema/IPXACT/1685-2022`（`--ipxact-version 2022`）。
 - 输出默认写入 `<项目目录>/out/ipxact/<component>.xml` 与 `<top>.design.xml`，指定 `-o` 时直接写入该目录；UTF-8、LF、2 空格缩进，component 按名称排序、design 按顶层排序、端口/参数保持声明顺序，连续导出字节一致。`--design` 的 stdout 汇总 `components`、`designs`、`component refs`、`connections`、`skipped`。
 - 端口位宽无法用常量求值时报告 `E_IPXACT_WIDTH_UNRESOLVED` 并中止；任何错误均零写入且不创建输出目录；退出码 `0/1/2` 与现有命令一致。
 - 范围限制：Design 只导出每个顶层自身（镜像顶层 wrapper 的直属实例与连接）；中间层级 wrapper 组件内部连接由其 RTL fileSet（`<module>.v`）承载，不再单独生成 design；不做 DesignConfiguration 引用、busInterface 或地址映射。
 
-### IP-XACT 2014 一致性校验（`verify-ipxact`）
+### IP-XACT 2014 / 2022 一致性校验（`verify-ipxact`）
 
 ```text
 autointeg verify-ipxact <项目目录> <IP-XACT目录或XML> [--strict]
 ```
 
-用于 IP 交付前检查外部 IP-XACT 2014 component 描述与当前工程 RTL 是否一致，也为后续导入打基础（当前只做 component 校验，只读、不改写任何文件）：
+用于 IP 交付前检查外部 IP-XACT 2014/2022 component 描述与当前工程 RTL 是否一致，也为后续导入打基础（当前只做 component 校验，只读、不改写任何文件）：
 
-- 输入：单个 XML 文件或目录；目录递归扫描 `*.xml`（按相对路径排序）。按 2014 namespace 解析、不依赖前缀（任意前缀或默认 namespace 均可）；`<ipxact:design>` 文件跳过并给出 info 诊断 `I_IPXACT_SKIPPED_DESIGN`；XML 格式错误/非 2014 组件/缺 VLNV 或端口结构非法报告 `E_IPXACT_PARSE`（带文件名与行列），不抛栈。
+- 输入：单个 XML 文件或目录；目录递归扫描 `*.xml`（按相对路径排序），可混放 2014 与 2022 两种版本的 component XML。自动识别 2014（`.../1685-2014`）与 2022（`.../1685-2022`）namespace，不依赖前缀（任意前缀或默认 namespace 均可）；`<ipxact:design>` 文件跳过并给出 info 诊断 `I_IPXACT_SKIPPED_DESIGN`；XML 格式错误/非 2014 或 2022 namespace/缺 VLNV 或端口结构非法报告 `E_IPXACT_PARSE`（带文件名与行列），不抛栈。
 - 期望值：复用 `export-ipxact` 的 `collect_components`（生成 wrapper + 唯一叶子 IP）；按 **component name** 匹配，提取外部 component 的 VLNV（写入 details）但不因 VLNV 不同报错。
 - 端口：按 name 匹配（顺序不同不算错误）；缺失/多余端口、方向不同、位宽/`left`/`right` 不同均报 `E_IPXACT_MISMATCH`（消息含 component、port、期望值与实际值）；标量端口按 1 bit / `[0:0]` 比较。
 - 参数：只比较 RTL 侧可求常量的默认参数；IP-XACT 缺少该参数或字面量与期望值不同报 `W_IPXACT_PARAM_MISMATCH`（支持十进制、`0x/0b/0o` 与 Verilog 字面量如 `8'h08`，按数值比较）；非字面量值（如 `BASE_WIDTH*2`、`$clog2(16)`）跳过不误报；多余的 IP-XACT 参数忽略。
@@ -333,7 +342,7 @@ src/autointeg/frontends/ filelist、pyslang RTL 前端、表达式/配置语法�
 src/autointeg/report/   离线报告（连接关系浏览/连接表/检查诊断）
 src/autointeg/ui/       本地工作台：draft 直接内存校验、canonical 块写回、payload、事务与 HTTP server
 src/autointeg/service.py / cli.py  CLI 与构建流程
-src/autointeg/ipxact/   IP-XACT 2014 Component / Design 导出与 Component 一致性校验（verify）
+src/autointeg/ipxact/   IP-XACT 2014/2022 Component / Design 导出与 Component 一致性校验（verify）
 packaging/              PyInstaller onedir 打包脚本与入口
 scripts/                发布辅助脚本（sync_gitee_release.py：Gitee Release 资产幂等同步）
 tests/                  单元/集成/CLI/报告/UI/HTTP 测试与夹具
@@ -370,8 +379,8 @@ assets/                 公开仓库中的全屏工作台截图与演示 GIF
 ## CI 与 Release
 
 - **CI**（`.github/workflows/ci.yml`）：在 Ubuntu 上使用 Python 3.11 / 3.13 安装 `pip install -e ".[dev]"`，运行完整 `pytest`、CLI `--version/--help` 冒烟测试并构建 wheel；同时安装 Yosys 作为 golden 仿真测试的独立参考。
-- **Release**（`.github/workflows/release-build.yml`）：支持手动 `workflow_dispatch`，并在推送 `v*` tag 时自动触发；在 Windows / Linux 上使用 PyInstaller 构建 onedir 可执行包并做 CLI/UI 冒烟测试，随后创建或更新 GitHub Release，上传 `zip` / `tar.gz` 与 `SHA256SUMS`。
-- **Gitee 镜像**：`.github/workflows/sync-gitee.yml` 在 `main` 与 tag 推送（或手动触发）时同步代码镜像（未配置 `GITEE_DEPLOY_KEY` / `GITEE_TOKEN` 凭据时自动跳过）；`release-build.yml` 的 `Sync release assets to Gitee` 步骤在配置 `GITEE_TOKEN` 后还会调用 `scripts/sync_gitee_release.py`，将 `autointeg-*.zip`、`autointeg-*.tar.gz` 与 `SHA256SUMS` 幂等上传到 Gitee Release（默认仓库 `asouthpark/autointeg`，可用 `GITEE_REPO` 覆盖；未配置 token 时自动跳过；脚本仅用 Python 标准库，支持中文/空格文件名且不输出 token）。
+- **Release**（`.github/workflows/release-build.yml`）：支持手动 `workflow_dispatch`，并在推送 `v*` tag 时自动触发；在 Windows / Linux 上使用 PyInstaller 构建 onedir 可执行包并做 CLI/UI 冒烟测试，同时在 `release` job 中安装 `build` 并运行 `python -m build` 构建 Python **sdist + wheel**（wheel 内含 `autointeg/ui/static/*` 工作台静态资源，可直接 `pip install`）；随后创建或更新 GitHub Release，上传 `zip` / `tar.gz` / `.whl` 与 `SHA256SUMS`（`release` job `timeout-minutes: 360`）。
+- **Gitee 镜像**：`.github/workflows/sync-gitee.yml` 在 `main` 与 tag 推送（或手动触发）时同步代码镜像（未配置 `GITEE_DEPLOY_KEY` / `GITEE_TOKEN` 凭据时自动跳过）；`release-build.yml` 的 `Sync release assets to Gitee` 步骤在配置 `GITEE_TOKEN` 后还会调用 `scripts/sync_gitee_release.py`，将 Release 资产幂等上传到 Gitee Release（默认仓库 `asouthpark/autointeg`，可用 `GITEE_REPO` 覆盖；未配置 token 时自动跳过；脚本仅用 Python 标准库，支持中文/空格文件名且不输出 token）。同步顺序为先传 `SHA256SUMS`、wheel、sdist 等小文件（秒级），再传大体积的 `autointeg-*.zip` 与 `autointeg-*-linux-x64.tar.gz`；大文件在慢速链路上可能需要 10 分钟以上（单文件上传超时 2 小时、失败最多重试 3 次并打印时间戳/耗时/文件大小），已存在的同名资产自动跳过（幂等）；wheel 可从 Gitee Release 下载后直接 `pip install`。
 - **依赖更新**：`.github/dependabot.yml` 每周检查 pip 与 GitHub Actions 依赖更新。
 
 ## 测试
@@ -380,7 +389,7 @@ assets/                 公开仓库中的全屏工作台截图与演示 GIF
 python -m pytest -q
 ```
 
-覆盖路径解析/顶层推断/懒解析、ip 块局部 LHS 与 output 注释、多顶层构建与基线、filelist 指令、CLI 6 命令、报告静态安全、工作台保存门禁与层级操作、HTTP 安全与静态资源语法、演示工程 0 诊断构建、IP-XACT 2014 Component/Design 导出、Component 一致性校验与默认 build 输出回归。
+覆盖路径解析/顶层推断/懒解析、ip 块局部 LHS 与 output 注释、多顶层构建与基线、filelist 指令、CLI 6 命令、报告静态安全、工作台保存门禁与层级操作、HTTP 安全与静态资源语法、演示工程 0 诊断构建、IP-XACT 2014/2022 Component/Design 导出、Component 一致性校验与默认 build 输出回归。
 
 <p align="center">
   <sub>关键词：自动集成 · RTL 自动集成 · 芯片集成 · 数字前端 · RTL 自动连线 · wrapper 自动生成 · 结构化 RTL 集成 · Verilog / SystemVerilog / SoC · RTL integration · automatic integration · chip integration · wrapper generator · EDA</sub>

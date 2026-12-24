@@ -14,6 +14,8 @@ from .component import collect_components
 from .design import collect_designs
 from .model import (
     IPXACT_2014_NS,
+    IPXACT_2022_NS,
+    IPXACT_NAMESPACES,
     IpxactComponent,
     IpxactComponentInstance,
     IpxactConnection,
@@ -23,6 +25,7 @@ from .model import (
     IpxactPort,
     IpxactPortReference,
     ipxact_direction,
+    ipxact_namespace,
 )
 from .writer import render_component, render_design
 from .verify import (
@@ -36,6 +39,8 @@ from .verify import (
 
 __all__ = [
     "IPXACT_2014_NS",
+    "IPXACT_2022_NS",
+    "IPXACT_NAMESPACES",
     "IpxactComponent",
     "IpxactComponentInstance",
     "IpxactComponentSpec",
@@ -49,6 +54,7 @@ __all__ = [
     "collect_components",
     "collect_designs",
     "ipxact_direction",
+    "ipxact_namespace",
     "load_ipxact_components",
     "parse_literal",
     "render_component",

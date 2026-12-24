@@ -27,6 +27,7 @@ from .model import (
     IpxactParameter,
     IpxactPort,
     ipxact_direction,
+    ipxact_namespace,
 )
 
 
@@ -102,7 +103,7 @@ def _leaf_parameters(ip: ResolvedIp, sink: DiagSink) -> list[IpxactParameter]:
 
 
 def _wrapper_component(mod: ModuleDecl, *, is_top: bool, vendor: str, library: str,
-                       version: str, sink: DiagSink) -> IpxactComponent:
+                       version: str, namespace: str, sink: DiagSink) -> IpxactComponent:
     files = [IpxactFile(f"{mod.name}.v", "verilogSource")]
     if is_top:
         files.append(IpxactFile("filelist.f", "user"))
@@ -114,11 +115,12 @@ def _wrapper_component(mod: ModuleDecl, *, is_top: bool, vendor: str, library: s
         ports=tuple(_wrapper_ports(mod, sink)),
         parameters=(),
         files=tuple(files),
+        namespace=namespace,
     )
 
 
 def _leaf_component(ip: ResolvedIp, *, vendor: str, library: str, version: str,
-                    sink: DiagSink) -> IpxactComponent:
+                    namespace: str, sink: DiagSink) -> IpxactComponent:
     return IpxactComponent(
         vendor=vendor,
         library=library,
@@ -127,6 +129,7 @@ def _leaf_component(ip: ResolvedIp, *, vendor: str, library: str, version: str,
         ports=tuple(_resolved_ports(ip, sink)),
         parameters=tuple(_leaf_parameters(ip, sink)),
         files=(IpxactFile(ip.rtl_file_str, "verilogSource"),),
+        namespace=namespace,
     )
 
 
@@ -138,8 +141,10 @@ def collect_components(
     vendor: str = "zhangfan.io",
     library: str = "autointeg",
     ip_version: str = "1.0",
+    ipxact_version: str = "2014",
 ) -> list[IpxactComponent]:
     """Build deterministic IP-XACT components sorted by component (module) name."""
+    namespace = ipxact_namespace(ipxact_version)
     components: dict[str, IpxactComponent] = {}
 
     def add(component: IpxactComponent, origin: str) -> None:
@@ -160,7 +165,7 @@ def collect_components(
             is_top = prefix == ()
             comp = _wrapper_component(
                 mod, is_top=is_top, vendor=vendor, library=library,
-                version=ip_version, sink=sink,
+                version=ip_version, namespace=namespace, sink=sink,
             )
             add(comp, f"wrapper of top '{top}'")
 
@@ -171,7 +176,8 @@ def collect_components(
             continue
         seen_modules.add(ip.module)
         comp = _leaf_component(
-            ip, vendor=vendor, library=library, version=ip_version, sink=sink,
+            ip, vendor=vendor, library=library, version=ip_version,
+            namespace=namespace, sink=sink,
         )
         add(comp, f"leaf IP '{'.'.join(ip.full_path)}'")
 

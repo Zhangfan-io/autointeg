@@ -37,8 +37,23 @@ from typing import Any, Optional
 API_BASE = os.environ.get("GITEE_API_BASE", "https://gitee.com/api/v5").rstrip("/")
 USER_AGENT = "autointeg-gitee-release-sync/2.1"
 DEFAULT_TIMEOUT = 120
-UPLOAD_TIMEOUT = 1800
+UPLOAD_TIMEOUT = 7200  # up to 2 hours per file (large bundles over slow links)
 UPLOAD_ATTEMPTS = 3
+
+
+def _now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _fmt_duration(seconds: float) -> str:
+    seconds = max(0.0, float(seconds))
+    if seconds < 60:
+        return f"{seconds:.1f}s"
+    minutes, sec = divmod(int(round(seconds)), 60)
+    if minutes < 60:
+        return f"{minutes}m{sec:02d}s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h{minutes:02d}m{sec:02d}s"
 
 
 class ApiError(Exception):
@@ -223,6 +238,7 @@ def attach_file(repo: str, release_id: Any, token: str, file_path: Path) -> Any:
     }
     last_error = ""
     for attempt in range(1, UPLOAD_ATTEMPTS + 1):
+        attempt_started = time.monotonic()
         req = urllib.request.Request(f"{API_BASE}{path}", data=body, headers=headers, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=UPLOAD_TIMEOUT) as resp:
@@ -240,7 +256,12 @@ def attach_file(repo: str, release_id: Any, token: str, file_path: Path) -> Any:
         except OSError as exc:
             last_error = f"request failed for POST {path}: {exc}"
         if attempt < UPLOAD_ATTEMPTS:
-            time.sleep(5 * attempt)
+            delay = 5 * attempt
+            elapsed = time.monotonic() - attempt_started
+            print(f"[{_now()}] Upload attempt {attempt}/{UPLOAD_ATTEMPTS} for "
+                  f"{file_path.name} failed after {_fmt_duration(elapsed)}: "
+                  f"{_redact(last_error, token)}; retrying in {delay}s", flush=True)
+            time.sleep(delay)
     raise ApiError(last_error)
 
 
@@ -319,17 +340,25 @@ def main(argv: Optional[list[str]] = None) -> int:
         if release_id is None:
             raise ApiError("Gitee release response does not contain an id")
 
+        print(f"[{_now()}] Sync started for Gitee release '{args.tag}': {len(files)} file(s), "
+              f"upload timeout {UPLOAD_TIMEOUT}s, max {UPLOAD_ATTEMPTS} attempts per file", flush=True)
         for path in files:
             if path.name in existing:
-                print(f"Skipped existing asset: {path.name}")
+                print(f"Skipped existing asset: {path.name}", flush=True)
                 continue
+            size = path.stat().st_size
+            print(f"[{_now()}] Uploading: {path.name} ({size} bytes) ...", flush=True)
+            started = time.monotonic()
             data = attach_file(repo, release_id, token, path)
+            elapsed = time.monotonic() - started
             info = _attachment_info(data, path)
             existing.add(info["name"])
             existing.add(path.name)
             url = info["url"] or "(no download URL in response)"
-            print(f"Uploaded: {info['name']} ({info['size']} bytes) -> {url}")
-        print(f"Done: Gitee release '{args.tag}' synced with {len(files)} file(s).")
+            print(f"[{_now()}] Uploaded: {info['name']} ({info['size']} bytes) "
+                  f"in {_fmt_duration(elapsed)} -> {url}", flush=True)
+        print(f"[{_now()}] Done: Gitee release '{args.tag}' synced with {len(files)} file(s).",
+              flush=True)
         return 0
     except ApiError as exc:
         return fail(str(exc))

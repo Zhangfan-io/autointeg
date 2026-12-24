@@ -49,6 +49,12 @@
   - 损坏 XML、错误根元素/namespace、缺 VLNV → `E_IPXACT_PARSE`（带文件名/位置，不抛栈）；不存在目标 → `E_FILE_NOT_FOUND`；工程无效 → exit 1 且不改文件；
   - 命名空间前缀改写（`x:`）与默认 namespace 均可解析；目录递归扫描（子目录组件 + design 跳过 + 多余 IP-XACT component 忽略）；
   - CLI 输出 `OK/MISMATCH/MISSING` 汇总、诊断与退出码 0/1/2（缺参数），`--strict` 行为；默认 `build_project` / `export-ipxact` 行为与 manifest/build-state 回归不变。
+- **IP-XACT 2014/2022 支持**（`test_ipxact_2022.py`，新增 7 个测试）：
+  - 2014 默认输出逐字节不变：默认导出与 `--ipxact-version 2014` 完全一致，`demo_soc.xml` / `demo_soc.design.xml` SHA-256 与 2022 支持前的基线一致；
+  - 2022 输出结构：namespace 为 `http://www.accellera.org/XMLSchema/IPXACT/1685-2022`（不混入 2014 URI）；component 仍为 `<vendor>/<library>/<name>/<version>/model/ports/.../fileSets/parameters`；design 的 `componentInstances` 仍用 `<componentRef>`，`adHocConnections/internalPortReference` 改用 `componentInstanceRef` 属性；`partSelect/range` 与 `tiedValue` 在 2022 输出中结构正确；
+  - `verify-ipxact` 自动接受 2022 component；混合目录（部分 2014 + 部分 2022、两版 design XML 同时存在）仍 9 个 component 全部 `OK`，两份 design 均报 `I_IPXACT_SKIPPED_DESIGN`；篡改 2022 端口方向（`pad inout→in`）与位宽（`din [7:0]→[15:0]`）报 `E_IPXACT_MISMATCH`（带文件名/component/端口/期望/实际）；未知 namespace 与损坏 2022 XML 报 `E_IPXACT_PARSE`；
+  - CLI `export-ipxact --ipxact-version 2022 --design` + `verify-ipxact` 闭环；默认 CLI 不带参数仍输出 2014；非法 `--ipxact-version 2020` 由 argparse 返回 exit 2；service 非法版本返回 `E_IPXACT_VERSION`、exit 1 且零写入；
+  - XSD 本地校验记录（仅本地 lxml + 官方 schema，不引入项目依赖/离线测试不调用）：`examples/demo_soc` 默认 2014（9 component + 1 design）10/10 VALID；`--ipxact-version 2022` 10/10 VALID；全套测试生成的合法 XML 中 2014（468 个，含 21 design）与 2022（67 个，含 5 design）全部 VALID（唯一无效文件是测试故意构造的缺 `<version>` 组件）。
 - **HTTP 安全与 API**：loopback Host/token/CSP/static whitelist；project/endpoints/modules；validate/save/add-instance/hierarchy-op/open-module/build/open-report；固定报告路径；移除旧 `/api/baseline`；400/403/404/409 行为；静态前端标记与 JS 语法。
 - **报告静态**（`test_project_report.py`）：单/多顶层报告链接与锚点完整、每页单一本地 CSS、无内联样式/内联脚本/外链、仅 `signals.html` 使用本地 search JS 与表单、manifest 覆盖、filelist/summary/connections.tsv、检查汇总与诊断锚点、多顶层总览/子报告链接与 wrapper `.v` 链接深度。
 - **初始化与 UI 入口**：`_bootstrap_folder` 对纯 RTL 文件夹初始化，对已有 design 或 rtl.f 的不完整项目报错不扫描。
@@ -63,7 +69,7 @@
 
 ## 4. 验收门槛
 
-- `python -m pytest -q` 全通过（当前 **130 passed**，含 11 个 IP-XACT Component 测试、17 个 IP-XACT Design 测试与 17 个 IP-XACT 一致性校验测试）。
+- `python -m pytest -q` 全通过（当前 **137 passed**，含 11 个 IP-XACT Component 测试、17 个 IP-XACT Design 测试、17 个 IP-XACT 一致性校验测试与 7 个 IP-XACT 2014/2022 测试）。
 - `node --check src/autointeg/ui/static/app.js` 通过（存在 Node 时）。
 - `examples/demo_soc`：`check` 0 errors / 0 warnings，`build` 成功，`report` 状态 `current`。
 - 公开树脱敏：全仓无内部工程路径/真实项目名残留；公开仓库 `Zhangfan-io/autointeg` 包含中文 README、`assets/` 下的全屏工作台截图（GIF + 3 张 PNG）、`LICENSE`/`NOTICE`/`THIRD_PARTY_NOTICES.md`/`CONTRIBUTING.md`/`SECURITY.md`/`CHANGELOG.md` 等开源文件，以及 Release 的 Windows x64 / Linux x64 可执行包和脱敏演示工程 `soc_demo.zip`；Gitee 为镜像仓库。

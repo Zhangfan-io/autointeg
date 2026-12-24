@@ -10,9 +10,10 @@
 |---|---|---|
 | Windows x64 | `autointeg-2.1.0-win-x64.zip` | 解压即用 |
 | Linux x64 | `autointeg-2.1.0-linux-x64.tar.gz` | `tar -xzf` 解压 |
+| Python 包 | `autointeg-2.1.0.tar.gz`（sdist） / `autointeg-2.1.0-py3-none-any.whl`（wheel） | `pip install autointeg-2.1.0-py3-none-any.whl`；wheel 内置工作台 `autointeg/ui/static/*` 静态资源 |
 | 演示工程（脱敏） | `soc_demo.zip` | 示例项目，供快速试用 |
 
-每个平台的 Release 资产同时提供 `SHA256SUMS` 校验文件；下载后可校验归档完整性：
+每个平台的 Release 资产同时提供 `SHA256SUMS` 校验文件（覆盖 zip / tar.gz / wheel / sdist）；下载后可校验归档完整性：
 
 ```bash
 sha256sum -c SHA256SUMS
@@ -25,6 +26,16 @@ sha256sum -c SHA256SUMS
 autointeg-ui.exe soc_demo      # Windows
 ./autointeg-ui soc_demo        # Linux
 ```
+
+## 开发中（Unreleased / 2.2.0）
+
+- **IP-XACT 2022 支持**：`export-ipxact` 新增 `--ipxact-version 2014|2022`（默认 2014，输出保持不变；同
+  时作用于 Component 与 `--design` Design，2022 输出为合法 IEEE 1685-2022 XML）；`verify-ipxact`
+  自动识别并接受 2014 与 2022 component XML，目录可混放两种版本。
+- **Gitee 大文件同步加固**：单文件上传超时延长到 2 小时、失败最多重试 3 次并输出时间戳/耗时/文件大小；
+  Release 同时构建 Python sdist + wheel 并纳入 GitHub Release、`SHA256SUMS` 与 Gitee 同步，Gitee 同步
+  先传 `SHA256SUMS` + wheel + sdist，再传体积较大的 zip / linux tar.gz；已存在的同名资产自动跳过。
+- README 中的 Gitee 链接更新为 <https://gitee.com/asouthpark/autointeg>。
 
 ## 2.1.0 要点
 
@@ -67,7 +78,8 @@ autointeg-ui.exe soc_demo      # Windows
 ## 发布流程
 
 - 推送形如 `v*` 的 tag 会触发 `.github/workflows/release-build.yml`，在 Windows / Linux 上构建可执行包、
-  执行冒烟测试，并创建或更新对应的 GitHub Release，上传 zip / tar.gz 与 `SHA256SUMS`。
+  执行冒烟测试，并在 `release` job（`timeout-minutes: 360`）中运行 `python -m build` 构建 Python sdist + wheel，
+  随后创建或更新对应的 GitHub Release，上传 zip / tar.gz / wheel / sdist 与 `SHA256SUMS`。
 - 也可以手动触发该工作流（`workflow_dispatch`）仅构建并下载 CI 产物。
 - 设定了 Gitee 凭据时，`.github/workflows/sync-gitee.yml` 会在 `main` 和 tag 推送后把仓库同步到 Gitee 镜像。
-- 配置 `GITEE_TOKEN` 后，`release-build.yml` 还会通过 `scripts/sync_gitee_release.py` 将 Release 资产（`autointeg-*.zip`、`autointeg-*.tar.gz`、`SHA256SUMS`）同步到 Gitee Release（默认仓库 `asouthpark/autointeg`，可用 `GITEE_REPO` 覆盖；已存在的同名资产会跳过，可重复运行）。
+- 配置 `GITEE_TOKEN` 后，`release-build.yml` 还会通过 `scripts/sync_gitee_release.py` 将 Release 资产同步到 Gitee Release（默认仓库 `asouthpark/autointeg`，可用 `GITEE_REPO` 覆盖）：先上传 `SHA256SUMS`、wheel、sdist 等小文件（秒级），再上传大体积 `autointeg-*.zip` 与 `autointeg-*-linux-x64.tar.gz`（慢链路可能需要 10 分钟以上；单文件超时 2 小时、失败最多重试 3 次并打印时间戳/耗时/文件大小）；已存在的同名资产自动跳过（幂等），可重复运行。

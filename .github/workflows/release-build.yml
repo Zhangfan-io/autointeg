@@ -89,11 +89,24 @@ jobs:
     needs: bundle
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 360
     env:
       GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
       GITEE_REPO: ${{ vars.GITEE_REPO }}
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Build Python sdist and wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip build
+          python -m build --outdir dist-release
+          ls -l dist-release
 
       - name: Download bundle artifacts
         uses: actions/download-artifact@v4
@@ -108,7 +121,7 @@ jobs:
         run: |
           set -euo pipefail
           ls -l
-          sha256sum autointeg-*.zip autointeg-*.tar.gz > SHA256SUMS
+          sha256sum autointeg-*.zip autointeg-*.tar.gz autointeg-*.whl > SHA256SUMS
           cat SHA256SUMS
 
       - name: Create or update GitHub Release
@@ -119,7 +132,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          assets=(dist-release/autointeg-*.zip dist-release/autointeg-*.tar.gz dist-release/SHA256SUMS)
+          assets=(dist-release/autointeg-*.zip dist-release/autointeg-*.tar.gz dist-release/autointeg-*.whl dist-release/SHA256SUMS)
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG exists; updating assets."
             gh release upload "$TAG" "${assets[@]}" --clobber
@@ -133,11 +146,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          shopt -s nullglob
           repo="${GITEE_REPO:-asouthpark/autointeg}"
+          # Small files first (seconds to sync), then the multi-MB bundles:
+          # SHA256SUMS + wheel + sdist, then zip + linux tar.gz.
+          small=(dist-release/SHA256SUMS dist-release/autointeg-*.whl)
+          for f in dist-release/autointeg-*.tar.gz; do
+            case "$f" in
+              *-linux-x64.tar.gz) ;;  # large bundle, uploaded after the small files
+              *) small+=("$f") ;;     # Python sdist
+            esac
+          done
+          large=(dist-release/autointeg-*.zip dist-release/autointeg-*-linux-x64.tar.gz)
           python3 scripts/sync_gitee_release.py \
             --repo "$repo" \
             --tag "${{ github.ref_name }}" \
             --name "${{ github.ref_name }}" \
             --token "$GITEE_TOKEN" \
             --body "Synced from GitHub Release: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}" \
-            dist-release/autointeg-*.zip dist-release/autointeg-*.tar.gz dist-release/SHA256SUMS
+            "${small[@]}" "${large[@]}"

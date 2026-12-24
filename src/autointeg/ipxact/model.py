@@ -6,6 +6,20 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 IPXACT_2014_NS = "http://www.accellera.org/XMLSchema/IPXACT/1685-2014"
+IPXACT_2022_NS = "http://www.accellera.org/XMLSchema/IPXACT/1685-2022"
+IPXACT_NAMESPACES: dict[str, str] = {
+    "2014": IPXACT_2014_NS,
+    "2022": IPXACT_2022_NS,
+}
+
+
+def ipxact_namespace(version: str) -> str:
+    """Return the XML namespace URI for an IP-XACT version string (2014|2022)."""
+    try:
+        return IPXACT_NAMESPACES[version]
+    except KeyError:
+        raise ValueError(f"unsupported IP-XACT version {version!r}; expected one of: "
+                         f"{', '.join(sorted(IPXACT_NAMESPACES))}") from None
 
 # autointeg port direction -> IP-XACT componentPortDirectionType
 _DIRECTION_TO_IPXACT = {
@@ -56,6 +70,7 @@ class IpxactComponent:
     ports: tuple[IpxactPort, ...] = ()
     parameters: tuple[IpxactParameter, ...] = ()
     files: tuple[IpxactFile, ...] = ()
+    namespace: str = IPXACT_2014_NS
 
 
 @dataclass(frozen=True)
@@ -94,3 +109,4 @@ class IpxactDesign:
     version: str
     instances: tuple[IpxactComponentInstance, ...] = ()
     connections: tuple[IpxactConnection, ...] = ()
+    namespace: str = IPXACT_2014_NS

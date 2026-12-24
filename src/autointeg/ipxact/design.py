@@ -38,6 +38,7 @@ from .model import (
     IpxactConnection,
     IpxactDesign,
     IpxactPortReference,
+    ipxact_namespace,
 )
 
 
@@ -384,6 +385,7 @@ def _convert_design(
     vendor: str,
     library: str,
     ip_version: str,
+    namespace: str,
     allow_partial: bool,
     sink: DiagSink,
     converter_skipped: list[dict[str, Any]],
@@ -648,6 +650,7 @@ def _convert_design(
         version=ip_version,
         instances=instances,
         connections=connections,
+        namespace=namespace,
     )
 
 
@@ -662,14 +665,17 @@ def collect_designs(
     ip_version: str = "1.0",
     allow_partial: bool = False,
     component_params: Optional[dict[str, dict[str, str]]] = None,
+    ipxact_version: str = "2014",
 ) -> tuple[list[IpxactDesign], list[dict[str, Any]]]:
-    """Build one IP-XACT 2014 design per top, sorted by top name.
+    """Build one IP-XACT design per top, sorted by top name.
 
-    Returns ``(designs, skipped)``.  Errors (including
+    ``ipxact_version`` selects the target schema namespace (``"2014"`` or
+    ``"2022"``).  Returns ``(designs, skipped)``.  Errors (including
     ``E_IPXACT_UNSUPPORTED_EXPR``) are reported through ``sink``; when any
     error is emitted the returned ``designs`` list is empty.
     """
     del design  # reserved for future cross-checks; unit cfgs hold connections
+    namespace = ipxact_namespace(ipxact_version)
     skipped: list[dict[str, Any]] = []
     cfg_entries: dict[str, list[dict[str, Any]]] = {}
     had_cfg_error = False
@@ -704,6 +710,7 @@ def collect_designs(
         result = _convert_design(
             top, elab, wrapper, component_names, component_params or {},
             vendor=vendor, library=library, ip_version=ip_version,
+            namespace=namespace,
             allow_partial=allow_partial, sink=sink,
             converter_skipped=converter_skipped,
         )

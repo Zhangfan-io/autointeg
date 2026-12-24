@@ -63,7 +63,7 @@ def test_cli_surface_is_six_commands_and_option_names():
             # export-ipxact adds --vendor/--library/--ip-version/--design/--allow-partial only
             for action in p._actions:
                 assert all(o in {"-h", "--help", "-o", "--vendor", "--library", "--ip-version",
-                                 "--design", "--allow-partial"}
+                                 "--ipxact-version", "--design", "--allow-partial"}
                            for o in action.option_strings)
             continue
         if name == "verify-ipxact":

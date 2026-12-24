@@ -26,6 +26,7 @@ from xml.sax.saxutils import escape
 
 from .model import (
     IPXACT_2014_NS,
+    IPXACT_2022_NS,
     IpxactComponent,
     IpxactDesign,
     IpxactPortReference,
@@ -50,7 +51,8 @@ def _line(depth: int, text: str) -> str:
 def render_component(component: IpxactComponent) -> str:
     """Render one component as deterministic UTF-8 XML text (LF, trailing newline)."""
     out: list[str] = [_XML_DECL]
-    out.append(f'<ipxact:component xmlns:ipxact="{IPXACT_2014_NS}">')
+    namespace = component.namespace or IPXACT_2014_NS
+    out.append(f'<ipxact:component xmlns:ipxact="{_attr(namespace)}">')
     out.append(_line(1, f"<ipxact:vendor>{_t(component.vendor)}</ipxact:vendor>"))
     out.append(_line(1, f"<ipxact:library>{_t(component.library)}</ipxact:library>"))
     out.append(_line(1, f"<ipxact:name>{_t(component.name)}</ipxact:name>"))
@@ -101,9 +103,11 @@ def render_component(component: IpxactComponent) -> str:
     return "\n".join(out) + "\n"
 
 
-def _render_port_reference(ref: IpxactPortReference, depth: int, out: list[str]) -> None:
+def _render_port_reference(ref: IpxactPortReference, depth: int, out: list[str],
+                           namespace: str) -> None:
     if ref.kind == "internal":
-        attrs = (f'componentRef="{_attr(ref.component_ref or "")}" '
+        ref_attr = "componentInstanceRef" if namespace == IPXACT_2022_NS else "componentRef"
+        attrs = (f'{ref_attr}="{_attr(ref.component_ref or "")}" '
                  f'portRef="{_attr(ref.port_name)}"')
         tag = "internalPortReference"
     else:
@@ -130,7 +134,8 @@ def render_design(design: IpxactDesign) -> str:
     ``vendor, library, name, version, componentInstances?, adHocConnections?``.
     """
     out: list[str] = [_XML_DECL]
-    out.append(f'<ipxact:design xmlns:ipxact="{IPXACT_2014_NS}">')
+    namespace = design.namespace or IPXACT_2014_NS
+    out.append(f'<ipxact:design xmlns:ipxact="{_attr(namespace)}">')
     out.append(_line(1, f"<ipxact:vendor>{_t(design.vendor)}</ipxact:vendor>"))
     out.append(_line(1, f"<ipxact:library>{_t(design.library)}</ipxact:library>"))
     out.append(_line(1, f"<ipxact:name>{_t(design.name)}</ipxact:name>"))
@@ -155,7 +160,7 @@ def render_design(design: IpxactDesign) -> str:
                 out.append(_line(3, f"<ipxact:tiedValue>{int(conn.tied_value)}</ipxact:tiedValue>"))
             out.append(_line(3, "<ipxact:portReferences>"))
             for ref in conn.ports:
-                _render_port_reference(ref, 4, out)
+                _render_port_reference(ref, 4, out, namespace)
             out.append(_line(3, "</ipxact:portReferences>"))
             out.append(_line(2, "</ipxact:adHocConnection>"))
         out.append(_line(1, "</ipxact:adHocConnections>"))

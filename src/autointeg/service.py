@@ -33,6 +33,7 @@ from .diagnostics import Diagnostic, DiagSink, Severity
 from .frontends.filelist import render_filelist
 from .ipxact.component import collect_components as _collect_ipxact_components
 from .ipxact.design import collect_designs as _collect_ipxact_designs
+from .ipxact.model import ipxact_namespace as _ipxact_namespace
 from .ipxact.writer import render_component as _render_ipxact_component
 from .ipxact.writer import render_design as _render_ipxact_design
 from .ipxact.verify import verify_ipxact_components as _verify_ipxact_components
@@ -687,8 +688,13 @@ def build_project(config_path: str | Path, output: Optional[str | Path] = None) 
 def export_ipxact(project_dir: str | Path, out_dir: Optional[str | Path] = None, *,
                   vendor: str = "zhangfan.io", library: str = "autointeg",
                   ip_version: str = "1.0", include_design: bool = False,
-                  allow_partial: bool = False) -> dict[str, Any]:
-    """Export IP-XACT 2014 component (and optional design) XML for a project.
+                  allow_partial: bool = False,
+                  ipxact_version: str = "2014") -> dict[str, Any]:
+    """Export IP-XACT 2014/2022 component (and optional design) XML for a project.
+
+    ``ipxact_version`` selects the target schema: ``"2014"`` (default,
+    IEEE 1685-2014 namespace) or ``"2022"`` (IEEE 1685-2022 namespace; both
+    components and designs are emitted in the 2022 structure).
 
     Reuses :func:`load_project` with elaboration (no flattening): one component
     per generated wrapper (including the top wrapper) plus one per unique leaf
@@ -729,6 +735,11 @@ def export_ipxact(project_dir: str | Path, out_dir: Optional[str | Path] = None,
             })
         return result
 
+    try:
+        _ipxact_namespace(ipxact_version)
+    except ValueError as exc:
+        return fail([Diagnostic(Severity.ERROR, "E_IPXACT_VERSION", str(exc))])
+
     design, units = load_project(project, sink, elaborate=True, need_flat=False)
     diags = list(sink.items)
     if has_errors(diags) or design is None or not units:
@@ -743,7 +754,8 @@ def export_ipxact(project_dir: str | Path, out_dir: Optional[str | Path] = None,
         return fail(diags)
 
     components = _collect_ipxact_components(
-        design, units, sink, vendor=vendor, library=library, ip_version=ip_version)
+        design, units, sink, vendor=vendor, library=library, ip_version=ip_version,
+        ipxact_version=ipxact_version)
     diags = list(sink.items)
     if not has_errors(diags) and not components:
         sink.error("E_IPXACT_EMPTY", "no IP-XACT components were generated")
@@ -762,6 +774,7 @@ def export_ipxact(project_dir: str | Path, out_dir: Optional[str | Path] = None,
             design, units, {component.name for component in components}, sink,
             vendor=vendor, library=library, ip_version=ip_version,
             allow_partial=allow_partial, component_params=component_params,
+            ipxact_version=ipxact_version,
         )
         diags = list(sink.items)
         if has_errors(diags):

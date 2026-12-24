@@ -3,10 +3,10 @@ name: sync-gitee
 # 把 GitHub 主仓同步到 Gitee 镜像。
 # 需要的仓库 Secret（二选一，均未配置时自动跳过，不报错）：
 #   - GITEE_DEPLOY_KEY: Gitee 仓库部署私钥（推荐，需在 Gitee 仓库设置中开启写权限）
-#   - GITEE_TOKEN:     Gitee 私人令牌（HTTPS 推送用；用户名由 vars.GITEE_USER 指定，默认 Zhangfan-io）
+#   - GITEE_TOKEN:     Gitee 私人令牌（HTTPS 推送用；用户名由 vars.GITEE_USER 指定，默认 asouthpark）
 # 可选仓库 Variable：
-#   - GITEE_REPO: Gitee 仓库路径，默认 Zhangfan-io/autointeg
-#   - GITEE_USER: Gitee 用户名（使用 GITEE_TOKEN 时），默认 Zhangfan-io
+#   - GITEE_REPO: Gitee 仓库路径，默认 asouthpark/autointeg
+#   - GITEE_USER: Gitee 用户名（使用 GITEE_TOKEN 时），默认 asouthpark
 
 on:
   push:
@@ -54,7 +54,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          target_repo="${GITEE_REPO:-Zhangfan-io/autointeg}"
+          target_repo="${GITEE_REPO:-asouthpark/autointeg}"
           if [ -n "$GITEE_DEPLOY_KEY" ]; then
             key_file="$RUNNER_TEMP/gitee_deploy_key"
             printf '%s\n' "$GITEE_DEPLOY_KEY" > "$key_file"
@@ -64,7 +64,7 @@ jobs:
             export GIT_SSH_COMMAND="ssh -i $key_file -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
             remote="git@gitee.com:${target_repo}.git"
           else
-            remote="https://${GITEE_USER:-Zhangfan-io}:${GITEE_TOKEN}@gitee.com/${target_repo}.git"
+            remote="https://${GITEE_USER:-asouthpark}:${GITEE_TOKEN}@gitee.com/${target_repo}.git"
           fi
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898283+github-actions[bot]@users.noreply.github.com"

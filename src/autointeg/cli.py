@@ -170,6 +170,7 @@ def cmd_export_ipxact(args: argparse.Namespace) -> int:
         args.project, args.output,
         vendor=args.vendor, library=args.library, ip_version=args.ip_version,
         include_design=include_design, allow_partial=allow_partial,
+        ipxact_version=getattr(args, "ipxact_version", "2014"),
     )
     print(f"autointeg export-ipxact {args.project}")
     if result["ok"]:
@@ -258,6 +259,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--library", default="autointeg", help="IP-XACT library (default: autointeg)")
     p.add_argument("--ip-version", dest="ip_version", default="1.0",
                    help="IP-XACT component/design version (default: 1.0)")
+    p.add_argument("--ipxact-version", dest="ipxact_version", default="2014",
+                   choices=["2014", "2022"],
+                   help="IP-XACT schema version to emit: 2014 (default) or 2022")
     p.add_argument("--design", action="store_true",
                    help="also export one IP-XACT 2014 design per top (<top>.design.xml)")
     p.add_argument("--allow-partial", dest="allow_partial", action="store_true",

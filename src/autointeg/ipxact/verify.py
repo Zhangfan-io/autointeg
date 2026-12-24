@@ -31,11 +31,13 @@ from typing import Any, Optional
 
 from ..diagnostics import Diagnostic, DiagSink, Severity, SourceLoc, Span
 from .component import IpxactComponent
-from .model import IPXACT_2014_NS
+from .model import IPXACT_2014_NS, IPXACT_2022_NS
+
+SUPPORTED_NAMESPACES = (IPXACT_2014_NS, IPXACT_2022_NS)
 
 
-def _q(local: str) -> str:
-    return f"{{{IPXACT_2014_NS}}}{local}"
+def _q(ns: str, local: str) -> str:
+    return f"{{{ns}}}{local}"
 
 
 def _file_span(file: str, line: int = 1, col: int = 1) -> Span:
@@ -61,6 +63,7 @@ class IpxactComponentSpec:
     ports: dict[str, IpxactPortSpec] = field(default_factory=dict)
     parameters: dict[str, str] = field(default_factory=dict)
     file: str = ""
+    namespace: str = IPXACT_2014_NS
 
 
 # ---------------------------------------------------------------------------
@@ -100,34 +103,34 @@ def parse_literal(text: Optional[str]) -> Optional[int]:
 
 
 # ---------------------------------------------------------------------------
-# Parsing IP-XACT 2014 components
+# Parsing IP-XACT 2014/2022 components
 # ---------------------------------------------------------------------------
 
-def _text(parent: ET.Element, local: str) -> Optional[str]:
-    el = parent.find(_q(local))
+def _text(parent: ET.Element, local: str, ns: str) -> Optional[str]:
+    el = parent.find(_q(ns, local))
     if el is None or el.text is None:
         return None
     value = el.text.strip()
     return value if value else None
 
 
-def _parse_port(port: ET.Element, file: str, sink: DiagSink) -> Optional[IpxactPortSpec]:
-    name = _text(port, "name")
+def _parse_port(port: ET.Element, file: str, ns: str, sink: DiagSink) -> Optional[IpxactPortSpec]:
+    name = _text(port, "name", ns)
     if not name:
         sink.error("E_IPXACT_PARSE", f"{file}: port is missing <ipxact:name>", _file_span(file))
         return None
-    wire = port.find(_q("wire"))
+    wire = port.find(_q(ns, "wire"))
     if wire is None:
         sink.error("E_IPXACT_PARSE",
                    f"{file}: port '{name}' has no <ipxact:wire> element (only wire ports are supported)",
                    _file_span(file))
         return None
-    direction = _text(wire, "direction")
+    direction = _text(wire, "direction", ns)
     if not direction:
         sink.error("E_IPXACT_PARSE",
                    f"{file}: port '{name}' is missing <ipxact:direction>", _file_span(file))
         return None
-    vectors = wire.findall(f"{_q('vectors')}/{_q('vector')}")
+    vectors = wire.findall(f"{_q(ns, 'vectors')}/{_q(ns, 'vector')}")
     if not vectors:
         width, left, right = 1, 0, 0
     elif len(vectors) > 1:
@@ -137,8 +140,8 @@ def _parse_port(port: ET.Element, file: str, sink: DiagSink) -> Optional[IpxactP
         return None
     else:
         vec = vectors[0]
-        left_txt = (vec.findtext(_q("left")) or "").strip()
-        right_txt = (vec.findtext(_q("right")) or "").strip()
+        left_txt = (vec.findtext(_q(ns, "left")) or "").strip()
+        right_txt = (vec.findtext(_q(ns, "right")) or "").strip()
         try:
             left = int(left_txt, 10)
             right = int(right_txt, 10)
@@ -156,11 +159,12 @@ def _parse_port(port: ET.Element, file: str, sink: DiagSink) -> Optional[IpxactP
     return IpxactPortSpec(name=name, direction=direction, width=width, left=left, right=right)
 
 
-def _parse_component(root: ET.Element, file: str, sink: DiagSink) -> Optional[IpxactComponentSpec]:
+def _parse_component(root: ET.Element, file: str, ns: str,
+                     sink: DiagSink) -> Optional[IpxactComponentSpec]:
     vlnv: dict[str, str] = {}
     missing: list[str] = []
     for key in ("vendor", "library", "name", "version"):
-        value = _text(root, key)
+        value = _text(root, key, ns)
         if not value:
             missing.append(key)
         else:
@@ -173,8 +177,8 @@ def _parse_component(root: ET.Element, file: str, sink: DiagSink) -> Optional[Ip
 
     ports: dict[str, IpxactPortSpec] = {}
     bad = False
-    for port_el in root.findall(f"{_q('model')}/{_q('ports')}/{_q('port')}"):
-        port = _parse_port(port_el, file, sink)
+    for port_el in root.findall(f"{_q(ns, 'model')}/{_q(ns, 'ports')}/{_q(ns, 'port')}"):
+        port = _parse_port(port_el, file, ns, sink)
         if port is None:
             bad = True
             continue
@@ -189,9 +193,9 @@ def _parse_component(root: ET.Element, file: str, sink: DiagSink) -> Optional[Ip
         return None
 
     params: dict[str, str] = {}
-    for param_el in root.findall(f"{_q('parameters')}/{_q('parameter')}"):
-        pname_el = param_el.find(_q("name"))
-        pvalue_el = param_el.find(_q("value"))
+    for param_el in root.findall(f"{_q(ns, 'parameters')}/{_q(ns, 'parameter')}"):
+        pname_el = param_el.find(_q(ns, "name"))
+        pvalue_el = param_el.find(_q(ns, "value"))
         pname = (pname_el.text or "").strip() if pname_el is not None else ""
         if not pname:
             sink.error("E_IPXACT_PARSE",
@@ -218,6 +222,7 @@ def _parse_component(root: ET.Element, file: str, sink: DiagSink) -> Optional[Ip
     return IpxactComponentSpec(
         vendor=vlnv["vendor"], library=vlnv["library"], name=vlnv["name"],
         version=vlnv["version"], ports=ports, parameters=params, file=file,
+        namespace=ns,
     )
 
 
@@ -229,12 +234,13 @@ def _display_path(path: Path, base: Path) -> str:
 
 
 def load_ipxact_components(target: str | Path, sink: DiagSink) -> list[IpxactComponentSpec]:
-    """Load IP-XACT 2014 components from a single XML file or a directory tree.
+    """Load IP-XACT 2014/2022 components from a single XML file or a directory tree.
 
-    Directory scans recurse over ``*.xml`` (sorted by path).  XML parse and
-    structure errors are reported as ``E_IPXACT_PARSE`` diagnostics; design
-    documents are skipped with ``I_IPXACT_SKIPPED_DESIGN``.  Duplicate component
-    names across files are reported as ``E_IPXACT_PARSE`` (first definition wins).
+    Directory scans recurse over ``*.xml`` (sorted by path) and may mix 2014
+    and 2022 component documents.  XML parse and structure errors are reported
+    as ``E_IPXACT_PARSE`` diagnostics; design documents are skipped with
+    ``I_IPXACT_SKIPPED_DESIGN``.  Duplicate component names across files are
+    reported as ``E_IPXACT_PARSE`` (first definition wins).
     """
     target_path = Path(target)
     if not target_path.exists():
@@ -275,9 +281,10 @@ def load_ipxact_components(target: str | Path, sink: DiagSink) -> list[IpxactCom
                        _file_span(display))
             continue
         ns, _, local = tag[1:].partition("}")
-        if ns != IPXACT_2014_NS:
+        if ns not in SUPPORTED_NAMESPACES:
             sink.error("E_IPXACT_PARSE",
-                       f"{display}: unexpected namespace '{ns}' (expected {IPXACT_2014_NS})",
+                       f"{display}: unexpected namespace '{ns}' (expected one of: "
+                       f"{', '.join(SUPPORTED_NAMESPACES)})",
                        _file_span(display))
             continue
         if local == "design":
@@ -291,7 +298,7 @@ def load_ipxact_components(target: str | Path, sink: DiagSink) -> list[IpxactCom
                        _file_span(display))
             continue
 
-        spec = _parse_component(root, display, sink)
+        spec = _parse_component(root, display, ns, sink)
         if spec is None:
             continue
         prev = by_name.get(spec.name)
