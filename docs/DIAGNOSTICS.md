@@ -78,8 +78,13 @@
 | `E_IPXACT_PORT_DIRECTION` | 端口方向不是 `input`/`output`/`inout`，无法映射为 `in`/`out`/`inout` |
 | `E_IPXACT_COMPONENT_COLLISION` | wrapper 名称与叶子 IP module 名称（或同名 wrapper）冲突，无法生成唯一 component 文件名 |
 | `E_IPXACT_EMPTY` | 工程没有可导出/可编译的顶层模块 |
+| `E_IPXACT_UNSUPPORTED_EXPR` | `--design`：cfg 连接表达式无法无损表达为 IP-XACT `adHocConnections`（拼接 `{}`、复制、取反/归约/位运算、三目、动态位选、非常量 part-select、多位常量等）；诊断带 cfg 文件:行号/端点/表达式。默认导出中止、零写入；`--allow-partial` 时跳过并写入 `skipped` 列表 |
+| `E_IPXACT_UNSUPPORTED_PARAM` | `--design`：顶层 wrapper 直接子实例带非默认参数覆盖，而当前不导出 `configurableElementValues`；覆盖值等于 component 默认值时允许 |
+| `E_IPXACT_DESIGN` | `--design` 结构性失败：找不到顶层 wrapper、component 未导出、实例端口元数据缺失、同一顶层实例重名等 |
 
-- 任何 `export-ipxact` 错误都返回退出码 `1`，不写出任何 XML，也不创建输出目录。
+- 任何 `export-ipxact` 错误都返回退出码 `1`，不写出任何 XML（component 与 design 都不写），也不创建输出目录。
+- `export-ipxact --design --allow-partial` 遇到不支持的 cfg 连接表达式时退出码 `0`，受支持部分正常导出，被跳过项在 stdout 以 `skipped: N` 与明细行汇报，并出现在返回结果 `skipped`（`top`/`file`/`line`/`column`/`endpoint`/`expression`/`reason`/`message`）。
+- `--allow-partial` 未同时指定 `--design` 属于用法错误，退出码 `2`。
 
 ## 输出注释不是诊断
 

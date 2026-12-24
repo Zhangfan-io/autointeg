@@ -56,3 +56,41 @@ class IpxactComponent:
     ports: tuple[IpxactPort, ...] = ()
     parameters: tuple[IpxactParameter, ...] = ()
     files: tuple[IpxactFile, ...] = ()
+
+
+@dataclass(frozen=True)
+class IpxactPortReference:
+    """Reference to a port of an instance or of the design boundary.
+
+    ``left``/``right`` are ``None`` when the whole port participates in the
+    connection; otherwise they form the IP-XACT ``partSelect/range``.
+    """
+
+    kind: str                       # "internal" | "external"
+    port_name: str
+    component_ref: str | None = None  # instanceName for internal references
+    left: int | None = None
+    right: int | None = None
+
+
+@dataclass(frozen=True)
+class IpxactConnection:
+    name: str
+    ports: tuple[IpxactPortReference, ...]
+    tied_value: int | None = None    # 0 | 1 for tie-off connections
+
+
+@dataclass(frozen=True)
+class IpxactComponentInstance:
+    instance_name: str
+    component_name: str
+
+
+@dataclass(frozen=True)
+class IpxactDesign:
+    vendor: str
+    library: str
+    name: str
+    version: str
+    instances: tuple[IpxactComponentInstance, ...] = ()
+    connections: tuple[IpxactConnection, ...] = ()

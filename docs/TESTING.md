@@ -35,6 +35,12 @@
   - 连续导出字节一致（UTF-8/LF/2 空格、无 CRLF）、特殊字符转义；
   - 不存在/无效工程返回 1 且不创建输出；`E_IPXACT_WIDTH_UNRESOLVED` 诊断；模块名去重与非常量参数跳过；
   - CLI `export-ipxact` 成功/失败/用法错误（退出码 0/1/2）；默认 `build_project` 输出集合、manifest、build-state 不受导出影响。
+- **IP-XACT 2014 Design 导出**（`test_ipxact_design.py`，`feature/ipxact`）：
+  - `examples/demo_soc --design`：9 component + `demo_soc.design.xml`；2 个 `componentInstances`（`u_periph`→`demo_soc__h_u_periph`、`u_subsys`→`demo_soc__h_u_subsys`）；28 条 `adHocConnections` 与顶层 wrapper 的 30 个内部端口/28 个顶层端口一一对应（`clk`/`rst_n` 共享网络、`gpio_pad` inout、`u_subsys.u_fifo_din`↔`uart_tx_data` 等断言）；
+  - 连续导出字节一致（UTF-8/LF/2 空格）；默认 component-only 导出与默认 `build_project` 输出/manifest/build-state 不受 `--design` 影响；
+  - 临时工程覆盖：常量 slice/bit-select/`+:` part-select → `partSelect`、内部 wire 合并、`1'b0`/`1'b1` → `tiedValue`、交叉位选不被错误合并为向量连接、中间层级 wrapper 实例与 wrapper 端口连接；
+  - 不支持表达式（拼接、复制、取反、位运算、归约、三目、多位常量）默认报告 `E_IPXACT_UNSUPPORTED_EXPR`（带 cfg 文件:行号、端点、表达式）并 exit 1 零写入（已有输出目录不被修改）；`_classify_cfg_expr` 覆盖动态位选/非常量 part-select；`--allow-partial` 跳过并在 skipped/stdout 汇报；
+  - 顶层直属实例非默认参数覆盖 `E_IPXACT_UNSUPPORTED_PARAM`；CLI `--design`/`--allow-partial` 汇总与用法错误（exit 2）；多顶层各生成 design 且引用各自 wrapper/leaf component。
 - **HTTP 安全与 API**：loopback Host/token/CSP/static whitelist；project/endpoints/modules；validate/save/add-instance/hierarchy-op/open-module/build/open-report；固定报告路径；移除旧 `/api/baseline`；400/403/404/409 行为；静态前端标记与 JS 语法。
 - **报告静态**（`test_project_report.py`）：单/多顶层报告链接与锚点完整、每页单一本地 CSS、无内联样式/内联脚本/外链、仅 `signals.html` 使用本地 search JS 与表单、manifest 覆盖、filelist/summary/connections.tsv、检查汇总与诊断锚点、多顶层总览/子报告链接与 wrapper `.v` 链接深度。
 - **初始化与 UI 入口**：`_bootstrap_folder` 对纯 RTL 文件夹初始化，对已有 design 或 rtl.f 的不完整项目报错不扫描。
@@ -49,7 +55,7 @@
 
 ## 4. 验收门槛
 
-- `python -m pytest -q` 全通过（当前 **96 passed**，含 `feature/ipxact` 的 11 个 IP-XACT 导出测试）。
+- `python -m pytest -q` 全通过（当前 **113 passed**，含 `feature/ipxact` 的 11 个 IP-XACT Component 测试与 17 个 IP-XACT Design 测试）。
 - `node --check src/autointeg/ui/static/app.js` 通过（存在 Node 时）。
 - `examples/demo_soc`：`check` 0 errors / 0 warnings，`build` 成功，`report` 状态 `current`。
 - 公开树脱敏：全仓无内部工程路径/真实项目名残留；公开仓库 `Zhangfan-io/autointeg` 包含中文 README、`assets/` 下的全屏工作台截图（GIF + 3 张 PNG）、`LICENSE`/`NOTICE`/`THIRD_PARTY_NOTICES.md`/`CONTRIBUTING.md`/`SECURITY.md`/`CHANGELOG.md` 等开源文件，以及 Release 的 Windows x64 / Linux x64 可执行包和脱敏演示工程 `soc_demo.zip`；Gitee 为镜像仓库。

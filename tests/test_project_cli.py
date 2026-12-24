@@ -62,7 +62,8 @@ def test_cli_surface_is_five_commands_and_option_names():
         for action in p._actions:
             if name == "export-ipxact":
                 # export-ipxact adds --vendor/--library/--ip-version only
-                assert all(o in {"-h", "--help", "-o", "--vendor", "--library", "--ip-version"}
+                assert all(o in {"-h", "--help", "-o", "--vendor", "--library", "--ip-version",
+                                 "--design", "--allow-partial"}
                            for o in action.option_strings)
                 continue
             option_strings.update(action.option_strings)

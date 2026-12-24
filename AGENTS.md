@@ -60,11 +60,12 @@ autointeg lift          <rtl_folder> [-o <project_dir>]
 autointeg check         <project_dir> [--baseline <ref>]
 autointeg build         <project_dir> [-o <out>]
 autointeg compare       <project_a> <project_b>
-autointeg export-ipxact <project_dir> [-o <out_dir>] [--vendor V] [--library L] [--ip-version V]
+autointeg export-ipxact <project_dir> [-o <out_dir>] [--vendor V] [--library L] [--ip-version V] [--design] [--allow-partial]
 autointeg-ui <project_dir-or-pure-rtl-folder> [--port N] [--no-open]
 ```
 
 - `export-ipxact` (private feature branch only): IP-XACT 2014 Component export for every generated wrapper plus unique leaf IP modules; writes `<project>/out/ipxact/<component>.xml` or `-o <out_dir>`; no impact on build outputs/baseline/manifest/report; errors (including `E_IPXACT_WIDTH_UNRESOLVED`) write nothing.
+- `export-ipxact --design` additionally writes `<top>.design.xml` per top: `componentInstances` are the direct children of the generated top wrapper (leaf or hierarchy-wrapper component refs), and `adHocConnections` are derived bit-accurately from the top wrapper netlist (port/wire + constant bit-select/slice/part-select + 1'b0/1'b1 `tiedValue`). Any other cfg connection expression is `E_IPXACT_UNSUPPORTED_EXPR` (fail-fast, zero writes); `--allow-partial` (requires `--design`) skips unsupported connections and reports them as `skipped`. Direct-child non-default parameter overrides are `E_IPXACT_UNSUPPORTED_PARAM`. Nested wrapper internals are not exported as separate designs.
 
 - `lift` is the explicit one-time initializer for pure RTL folders: scans `.v/.sv`, writes `rtl.f` + example `design/<root>_top.cfg` using ip blocks/local LHS/output comments. It refuses to overwrite existing `rtl.f`/`design/`. Parse-all only occurs here; no index/cache persisted.
 - `autointeg-ui` initializes only a completely uninitialized folder (no `rtl.f`, no `design/`); if one exists without the other, hard error (no scanning fallback).

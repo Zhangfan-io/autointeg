@@ -156,17 +156,34 @@ def cmd_compare(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
-# export-ipxact: IP-XACT 2014 component descriptions
+# export-ipxact: IP-XACT 2014 components (+ optional top-level designs)
 # ---------------------------------------------------------------------------
 
 def cmd_export_ipxact(args: argparse.Namespace) -> int:
+    include_design = bool(getattr(args, "design", False))
+    allow_partial = bool(getattr(args, "allow_partial", False))
+    if allow_partial and not include_design:
+        print("autointeg export-ipxact: --allow-partial requires --design", file=sys.stderr)
+        return 2
     result = export_ipxact(
         args.project, args.output,
         vendor=args.vendor, library=args.library, ip_version=args.ip_version,
+        include_design=include_design, allow_partial=allow_partial,
     )
     print(f"autointeg export-ipxact {args.project}")
     if result["ok"]:
         print(f"  components: {len(result['components'])}")
+        if include_design:
+            print(f"  designs: {len(result['designs'])}")
+            print(f"  component refs: {result['component_refs']}")
+            print(f"  connections: {result['connections']}")
+            print(f"  skipped: {len(result['skipped'])}")
+            for item in result["skipped"]:
+                loc = ""
+                if item.get("file"):
+                    loc = f"{item['file']}:{item.get('line', '?')}: "
+                print(f"    {loc}{item.get('endpoint', '')} = {item.get('expression', '')} "
+                      f"({item.get('reason', '')})")
         print(f"  out dir: {result['out_dir']}")
         return 0
     diags = result["diagnostics"]
@@ -210,14 +227,20 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("project_b", help="second project folder (containing rtl.f and design/)")
     p.set_defaults(func=cmd_compare)
 
-    p = sub.add_parser("export-ipxact", help="export IP-XACT 2014 component descriptions (wrappers + unique leaf IPs)")
+    p = sub.add_parser("export-ipxact",
+                       help="export IP-XACT 2014 components (wrappers + unique leaf IPs) and optional top-level designs")
     p.add_argument("project", help="project folder (containing rtl.f and design/)")
     p.add_argument("-o", dest="output", default=None,
                    help="output directory (default: <project>/out/ipxact)")
     p.add_argument("--vendor", default="zhangfan.io", help="IP-XACT vendor (default: zhangfan.io)")
     p.add_argument("--library", default="autointeg", help="IP-XACT library (default: autointeg)")
     p.add_argument("--ip-version", dest="ip_version", default="1.0",
-                   help="IP-XACT component version (default: 1.0)")
+                   help="IP-XACT component/design version (default: 1.0)")
+    p.add_argument("--design", action="store_true",
+                   help="also export one IP-XACT 2014 design per top (<top>.design.xml)")
+    p.add_argument("--allow-partial", dest="allow_partial", action="store_true",
+                   help="with --design: skip unsupported cfg connection expressions instead of "
+                        "failing (skipped connections are listed in the summary)")
     p.set_defaults(func=cmd_export_ipxact)
     return ap
 

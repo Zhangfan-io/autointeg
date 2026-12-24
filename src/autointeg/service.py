@@ -32,7 +32,9 @@ from .codegen.verilog import render_module
 from .diagnostics import Diagnostic, DiagSink, Severity
 from .frontends.filelist import render_filelist
 from .ipxact.component import collect_components as _collect_ipxact_components
+from .ipxact.design import collect_designs as _collect_ipxact_designs
 from .ipxact.writer import render_component as _render_ipxact_component
+from .ipxact.writer import render_design as _render_ipxact_design
 from .report.html import build_report_files
 from .project import (
     ProjectDesign,
@@ -678,28 +680,36 @@ def build_project(config_path: str | Path, output: Optional[str | Path] = None) 
 
 
 # ---------------------------------------------------------------------------
-# IP-XACT 2014 component export
+# IP-XACT 2014 component / design export
 # ---------------------------------------------------------------------------
 
 def export_ipxact(project_dir: str | Path, out_dir: Optional[str | Path] = None, *,
                   vendor: str = "zhangfan.io", library: str = "autointeg",
-                  ip_version: str = "1.0") -> dict[str, Any]:
-    """Export IP-XACT 2014 component descriptions for a project folder.
+                  ip_version: str = "1.0", include_design: bool = False,
+                  allow_partial: bool = False) -> dict[str, Any]:
+    """Export IP-XACT 2014 component (and optional design) XML for a project.
 
     Reuses :func:`load_project` with elaboration (no flattening): one component
     per generated wrapper (including the top wrapper) plus one per unique leaf
-    IP module.  Everything is validated and rendered in memory first; on any
-    error nothing is written and the output directory is not created.
+    IP module.  With ``include_design=True`` one ``<top>.design.xml`` per top
+    is emitted as well, mirroring the generated top wrapper hierarchy
+    (component instances + lossless ad-hoc connections).  Unsupported cfg
+    connection expressions raise ``E_IPXACT_UNSUPPORTED_EXPR`` and abort the
+    whole export with zero writes unless ``allow_partial`` is set, in which
+    case those connections are skipped and returned in ``skipped``.
 
-    Output defaults to ``<project>/out/ipxact/<component>.xml`` or is written
-    directly into ``out_dir`` when given.
+    Everything is validated and rendered in memory first; on any error nothing
+    is written and the output directory is not created.  Output defaults to
+    ``<project>/out/ipxact/<component>.xml`` (and ``<top>.design.xml``) or is
+    written directly into ``out_dir`` when given.
     """
     project = Path(project_dir).resolve()
     sink = DiagSink()
 
-    def fail(diags: list[Diagnostic]) -> dict[str, Any]:
+    def fail(diags: list[Diagnostic],
+             skipped: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
         ordered = sorted_diags(diags)
-        return {
+        result: dict[str, Any] = {
             "ok": False,
             "exit_code": 1,
             "out_dir": None,
@@ -708,6 +718,15 @@ def export_ipxact(project_dir: str | Path, out_dir: Optional[str | Path] = None,
             "counts": counts(ordered),
             "error": "IP-XACT export failed; no files written",
         }
+        if include_design:
+            result.update({
+                "designs": [],
+                "design_files": [],
+                "component_refs": 0,
+                "connections": 0,
+                "skipped": list(skipped or []),
+            })
+        return result
 
     design, units = load_project(project, sink, elaborate=True, need_flat=False)
     diags = list(sink.items)
@@ -731,8 +750,29 @@ def export_ipxact(project_dir: str | Path, out_dir: Optional[str | Path] = None,
     if has_errors(diags):
         return fail(diags)
 
-    rendered = {f"{component.name}.xml": _render_ipxact_component(component)
-                for component in components}
+    designs: list[Any] = []
+    skipped: list[dict[str, Any]] = []
+    if include_design:
+        component_params = {
+            component.name: {param.name: param.value for param in component.parameters}
+            for component in components
+        }
+        designs, skipped = _collect_ipxact_designs(
+            design, units, {component.name for component in components}, sink,
+            vendor=vendor, library=library, ip_version=ip_version,
+            allow_partial=allow_partial, component_params=component_params,
+        )
+        diags = list(sink.items)
+        if has_errors(diags):
+            return fail(diags, skipped)
+
+    rendered: dict[str, str] = {
+        f"{component.name}.xml": _render_ipxact_component(component)
+        for component in components
+    }
+    if include_design:
+        for design_model in designs:
+            rendered[f"{design_model.name}.design.xml"] = _render_ipxact_design(design_model)
     folded: dict[str, str] = {}
     for filename in sorted(rendered):
         key = filename.casefold()
@@ -742,7 +782,7 @@ def export_ipxact(project_dir: str | Path, out_dir: Optional[str | Path] = None,
                        f"{folded[key]!r} and {filename!r}")
         folded[key] = filename
     if has_errors(sink.items):
-        return fail(list(sink.items))
+        return fail(list(sink.items), skipped)
 
     target = (Path(out_dir).resolve() if out_dir is not None
               else (project / DEFAULT_OUT / "ipxact").resolve())
@@ -751,18 +791,12 @@ def export_ipxact(project_dir: str | Path, out_dir: Optional[str | Path] = None,
             atomic_write(target / filename, rendered[filename])
     except OSError as exc:
         sink.error("E_IO", f"failed to write IP-XACT output: {exc}")
-        return {
-            "ok": False,
-            "exit_code": 1,
-            "out_dir": None,
-            "components": [],
-            "diagnostics": sorted_diags(list(sink.items)),
-            "counts": counts(list(sink.items)),
-            "error": "failed to write IP-XACT output",
-        }
+        failed = fail(list(sink.items), skipped)
+        failed["error"] = "failed to write IP-XACT output"
+        return failed
 
     ordered = sorted_diags(diags)
-    return {
+    result: dict[str, Any] = {
         "ok": True,
         "exit_code": 0,
         "out_dir": str(target),
@@ -771,3 +805,12 @@ def export_ipxact(project_dir: str | Path, out_dir: Optional[str | Path] = None,
         "diagnostics": ordered,
         "counts": counts(ordered),
     }
+    if include_design:
+        result.update({
+            "designs": [design_model.name for design_model in designs],
+            "design_files": [f"{design_model.name}.design.xml" for design_model in designs],
+            "component_refs": sum(len(design_model.instances) for design_model in designs),
+            "connections": sum(len(design_model.connections) for design_model in designs),
+            "skipped": skipped,
+        })
+    return result
