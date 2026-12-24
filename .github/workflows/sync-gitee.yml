@@ -68,7 +68,8 @@ jobs:
           fi
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main" "+refs/tags/*:refs/tags/*"
           # 镜像同步：强制覆盖 main 与所有 tag，不删除 Gitee 上的其他分支。
-          git push --force "$remote" "refs/heads/main:refs/heads/main"
+          git push --force "$remote" "refs/remotes/origin/main:refs/heads/main"
           git push --force "$remote" --tags
           echo "Gitee mirror synced: ${target_repo}"
