@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 API_BASE = os.environ.get("GITEE_API_BASE", "https://gitee.com/api/v5").rstrip("/")
-USER_AGENT = "autointeg-gitee-release-sync/2.1"
+USER_AGENT = "autointeg-gitee-release-sync/2.2"
 DEFAULT_TIMEOUT = 120
 UPLOAD_TIMEOUT = 7200  # up to 2 hours per file (large bundles over slow links)
 UPLOAD_ATTEMPTS = 3

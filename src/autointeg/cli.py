@@ -157,7 +157,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
-# export-ipxact: IP-XACT 2014 components (+ optional top-level designs)
+# export-ipxact: IP-XACT 2014/2022 components (+ optional top-level designs)
 # ---------------------------------------------------------------------------
 
 def cmd_export_ipxact(args: argparse.Namespace) -> int:
@@ -197,7 +197,7 @@ def cmd_export_ipxact(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
-# verify-ipxact: IP-XACT 2014 component coherency check (read-only)
+# verify-ipxact: IP-XACT 2014/2022 component coherency check (read-only)
 # ---------------------------------------------------------------------------
 
 def cmd_verify_ipxact(args: argparse.Namespace) -> int:
@@ -251,7 +251,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_compare)
 
     p = sub.add_parser("export-ipxact",
-                       help="export IP-XACT 2014 components (wrappers + unique leaf IPs) and optional top-level designs")
+                       help="export IP-XACT 2014/2022 components (wrappers + unique leaf IPs) and optional top-level designs")
     p.add_argument("project", help="project folder (containing rtl.f and design/)")
     p.add_argument("-o", dest="output", default=None,
                    help="output directory (default: <project>/out/ipxact)")
@@ -263,14 +263,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
                    choices=["2014", "2022"],
                    help="IP-XACT schema version to emit: 2014 (default) or 2022")
     p.add_argument("--design", action="store_true",
-                   help="also export one IP-XACT 2014 design per top (<top>.design.xml)")
+                   help="also export one IP-XACT 2014/2022 design per top (<top>.design.xml)")
     p.add_argument("--allow-partial", dest="allow_partial", action="store_true",
                    help="with --design: skip unsupported cfg connection expressions instead of "
                         "failing (skipped connections are listed in the summary)")
     p.set_defaults(func=cmd_export_ipxact)
 
     p = sub.add_parser("verify-ipxact",
-                       help="verify IP-XACT 2014 component XML against RTL-derived components (read-only)")
+                       help="verify IP-XACT 2014/2022 component XML against RTL-derived components (read-only)")
     p.add_argument("project", help="project folder (containing rtl.f and design/)")
     p.add_argument("ipxact_dir",
                    help="IP-XACT XML file or directory (recursively scanned for *.xml; design files are skipped)")

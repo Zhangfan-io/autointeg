@@ -13,7 +13,7 @@ body:
     attributes:
       label: autointeg 版本
       description: 可执行包版本或源码 commit（`autointeg --version`）
-      placeholder: "2.1.0"
+      placeholder: "2.2.0"
     validations:
       required: true
   - type: dropdown

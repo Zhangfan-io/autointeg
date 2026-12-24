@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "autointeg"
-version = "2.1.0"
+version = "2.2.0"
 description = "Folder-driven path-based Verilog-2001 RTL integration generator, validator, report and local workbench (pyslang frontend)"
 requires-python = ">=3.11"
 dependencies = [

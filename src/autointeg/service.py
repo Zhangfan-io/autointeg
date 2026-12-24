@@ -682,7 +682,7 @@ def build_project(config_path: str | Path, output: Optional[str | Path] = None) 
 
 
 # ---------------------------------------------------------------------------
-# IP-XACT 2014 component / design export
+# IP-XACT 2014/2022 component / design export
 # ---------------------------------------------------------------------------
 
 def export_ipxact(project_dir: str | Path, out_dir: Optional[str | Path] = None, *,
@@ -831,19 +831,22 @@ def export_ipxact(project_dir: str | Path, out_dir: Optional[str | Path] = None,
 
 
 # ---------------------------------------------------------------------------
-# IP-XACT 2014 component verification (read-only)
+# IP-XACT 2014/2022 component verification (read-only)
 # ---------------------------------------------------------------------------
 
 def verify_ipxact(project_dir: str | Path, ipxact_dir: str | Path, *,
                   strict: bool = False) -> dict[str, Any]:
-    """Verify IP-XACT 2014 component XML against RTL-derived components.
+    """Verify IP-XACT 2014/2022 component XML against RTL-derived components.
 
     Reuses :func:`load_project` (elaborate, no flattening) and the wrapper/leaf
     component collection used by :func:`export_ipxact`.  ``ipxact_dir`` may be
     a single XML file or a directory recursively scanned for ``*.xml``; design
     XML files are skipped with an info diagnostic.  Components are matched by
     component name; ports by name (order is ignored); parameters compare
-    literal values only (non-literal IP-XACT values are skipped).
+    literal values only (non-literal IP-XACT values are skipped).  Both
+    1685-2014 and 1685-2022 namespaces are accepted (also mixed in one
+    directory); symbolic vector bounds are resolved from literal component
+    parameters.
 
     ``strict=True`` promotes ``W_IPXACT_MISSING_COMPONENT`` and
     ``W_IPXACT_PARAM_MISMATCH`` diagnostics to error severity (codes unchanged).

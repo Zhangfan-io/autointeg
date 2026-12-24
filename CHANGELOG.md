@@ -3,19 +3,21 @@
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/)，
 版本号遵循 [Semantic Versioning](https://semver.org/)。
 
-## [Unreleased]（2.2.0 开发中）
+## [2.2.0] - 2026-12-24
 
 ### Added
 
-- 新增 regtools ↔ autointeg 端到端闭环回归（`tests/test_regtools_closure.py` + `tests/fixtures/regtools_ip/`）：固定 regtools main（v1.1.0，commit 4373988）由 `examples/access_kinds.ir.json --bus apb` 生成的 RTL（`access_kinds_apb_rf.v`）、IP-XACT 2014/2022 component（VLNV `zhangfan.io/autointeg/access_kinds_apb_rf/1.0`，含 22 个 model ports、`DW`/`AW` 参数、fileSets 与 memoryMap）及最小 autointeg 工程 `reg_top.u_reg`；验证 2014/2022 导出 Design 的 `componentRef` VLNV 与 regtools XML 一致、wrapper/leaf 端口与参数口径一致，并用 autointeg 导出 wrapper + regtools 原始 component XML 运行 `verify-ipxact` 得到 0 error / 0 warning、`access_kinds_apb_rf` OK；fixture 再生成命令见 `docs/TESTING.md`。
-- IP-XACT 2022 支持：`export-ipxact` 新增 `--ipxact-version 2014|2022`（默认 `2014`，2014 输出与历史版本逐字节一致；同时作用于 Component 与 `--design` Design；2022 输出遵循 IEEE 1685-2022 命名空间与结构，例如 Design 的 `internalPortReference` 使用 `componentInstanceRef` 属性）；`verify-ipxact` 自动识别并接受 2014 与 2022 component XML，目录可混放两种版本；新增 `tests/test_ipxact_2022.py`。
+- 新增 regtools ↔ autointeg 端到端闭环回归（`tests/test_regtools_closure.py` + `tests/fixtures/regtools_ip/`）：固定 regtools main（v1.1.0，commit 4373988）由 `examples/access_kinds.ir.json --bus apb` 生成的 RTL（`access_kinds_apb_rf.v`）、IP-XACT 2014/2022 component（VLNV `zhangfan.io/autointeg/access_kinds_apb_rf/1.0`，含 22 个 model ports、`DW`/`AW` 参数、fileSets 与 memoryMap）及最小 autointeg 工程 `reg_top.u_reg`；验证 2014/2022 导出 Design 的 `componentRef` VLNV 与 regtools XML 一致、wrapper/leaf 端口与参数口径一致，并用 autointeg 导出 wrapper + regtools 原始 component XML 运行 `verify-ipxact` 得到 0 error / 0 warning、`access_kinds_apb_rf` OK；fixture 再生成命令见 `docs/TESTING.md` 与 README。
+- IP-XACT 2014/2022 导出与校验：`export-ipxact` 新增 `--ipxact-version 2014|2022`（默认 `2014`，2014 输出与历史版本逐字节一致；同时作用于 Component 与 `--design` Design；2022 输出遵循 IEEE 1685-2022 命名空间与结构，例如 Design 的 `internalPortReference` 使用 `componentInstanceRef` 属性）；`verify-ipxact` 自动识别并接受 2014 与 2022 component XML，目录可混放两种版本；新增 `tests/test_ipxact_2022.py`（7 个测试）。
 - Release 流程新增 Python **sdist + wheel** 构建（安装 `build` 并运行 `python -m build`），纳入 GitHub Release 资产、`SHA256SUMS` 与 Gitee 同步列表；wheel 内置 `autointeg/ui/static/*` 静态资源，可直接 `pip install`；`release` job 设置 `timeout-minutes: 360`。
 
 ### Changed
 
 - `verify-ipxact` 解析 IP-XACT component 的 vector `left`/`right` 时支持引用本 component 的字面量参数（例如 regtools XML 的 `<left>DW</left>` / `<left>AW</left>`），按参数值解析后再与 RTL 端口范围/位宽比较；未知引用或非字面量参数值仍报 `E_IPXACT_PARSE`。
-- Gitee Release 资产同步加固：`scripts/sync_gitee_release.py` 单文件上传超时延长到 `7200` 秒、失败最多重试 3 次，上传前后输出 UTC 时间戳/已耗时/文件大小（不打印 token），保持同名资产幂等跳过；`release-build.yml` 先同步 `SHA256SUMS` + wheel + sdist 小文件，再同步大体积 zip / linux tar.gz。
-- Gitee 镜像链接更新为 `https://gitee.com/asouthpark/autointeg`（README/RELEASE_NOTES），`sync-gitee.yml` 默认 Gitee 仓库与用户名更新为 `asouthpark`。
+- Gitee Release 资产自动同步加固：`scripts/sync_gitee_release.py` 单文件上传超时延长到 `7200` 秒、失败最多重试 3 次，上传前后输出 UTC 时间戳/已耗时/文件大小（不打印 token），保持同名资产幂等跳过；`release-build.yml` 先同步 `SHA256SUMS` + wheel + sdist 小文件，再同步大体积 zip / linux tar.gz；User-Agent 更新为 `autointeg-gitee-release-sync/2.2`。
+- README 与发布文档更新：Gitee 镜像链接修正为 `https://gitee.com/asouthpark/autointeg`（`sync-gitee.yml` 默认 Gitee 仓库与用户名同步更新为 `asouthpark`）；下载链接/版本示例统一为 `2.2.0`；补充 IP-XACT 2014/2022、wheel/sdist 安装、限制说明（无 busInterfaces/memoryMaps/地址映射、Design 仅顶层、通用端口位宽等）以及基于 `tests/fixtures/regtools_ip` 的闭环示例命令。
+- 开源后的 CI/依赖维护：CI 在 Python 3.11 / 3.13 运行完整 `pytest`、CLI `--version/--help` 冒烟并构建 wheel；Dependabot 每周检查 pip 与 GitHub Actions 依赖更新；公开测试套件 140 项全部通过。
+- 版本统一升级至 `2.2.0`（`pyproject.toml`、`autointeg.__version__`、README 下载链接与示例、`docs/RELEASE_NOTES.md`、`SECURITY.md` 2.2.x、Issue 模板版本示例）。
 
 ## [2.1.0] - 2026-12-24
 

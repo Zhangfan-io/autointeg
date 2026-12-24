@@ -2,15 +2,15 @@
 
 本文件汇总公开版本的发布信息与下载方式。完整历史变更见 `CHANGELOG.md`。
 
-## 最新版本：2.1.0
+## 最新版本：2.2.0
 
 发布页：<https://github.com/Zhangfan-io/autointeg/releases/latest>
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows x64 | `autointeg-2.1.0-win-x64.zip` | 解压即用 |
-| Linux x64 | `autointeg-2.1.0-linux-x64.tar.gz` | `tar -xzf` 解压 |
-| Python 包 | `autointeg-2.1.0.tar.gz`（sdist） / `autointeg-2.1.0-py3-none-any.whl`（wheel） | `pip install autointeg-2.1.0-py3-none-any.whl`；wheel 内置工作台 `autointeg/ui/static/*` 静态资源 |
+| Windows x64 | `autointeg-2.2.0-win-x64.zip` | 解压即用 |
+| Linux x64 | `autointeg-2.2.0-linux-x64.tar.gz` | `tar -xzf` 解压 |
+| Python 包 | `autointeg-2.2.0.tar.gz`（sdist） / `autointeg-2.2.0-py3-none-any.whl`（wheel） | `pip install autointeg-2.2.0-py3-none-any.whl`（或 `pip install autointeg-2.2.0.tar.gz`）；wheel 内置工作台 `autointeg/ui/static/*` 静态资源 |
 | 演示工程（脱敏） | `soc_demo.zip` | 示例项目，供快速试用 |
 
 每个平台的 Release 资产同时提供 `SHA256SUMS` 校验文件（覆盖 zip / tar.gz / wheel / sdist）；下载后可校验归档完整性：
@@ -27,17 +27,14 @@ autointeg-ui.exe soc_demo      # Windows
 ./autointeg-ui soc_demo        # Linux
 ```
 
-## 开发中（Unreleased / 2.2.0）
+## 2.2.0 要点
 
-- **IP-XACT 2022 支持**：`export-ipxact` 新增 `--ipxact-version 2014|2022`（默认 2014，输出保持不变；同
-  时作用于 Component 与 `--design` Design，2022 输出为合法 IEEE 1685-2022 XML）；`verify-ipxact`
-  自动识别并接受 2014 与 2022 component XML，目录可混放两种版本。
-- **Gitee 大文件同步加固**：单文件上传超时延长到 2 小时、失败最多重试 3 次并输出时间戳/耗时/文件大小；
-  Release 同时构建 Python sdist + wheel 并纳入 GitHub Release、`SHA256SUMS` 与 Gitee 同步，Gitee 同步
-  先传 `SHA256SUMS` + wheel + sdist，再传体积较大的 zip / linux tar.gz；已存在的同名资产自动跳过。
-- README 中的 Gitee 链接更新为 <https://gitee.com/asouthpark/autointeg>。
+- **IP-XACT 2014/2022 导出与校验**：`export-ipxact` 新增 `--ipxact-version 2014|2022`（默认 2014，输出与历史版本逐字节一致；同时作用于 Component 与 `--design` Design；2022 使用 IEEE 1685-2022 命名空间，Design 的 `internalPortReference` 使用 `componentInstanceRef` 属性）；`verify-ipxact` 自动识别并接受 2014 与 2022 component XML，目录可混放两种版本；支持 regtools 风格的字面量参数向量范围（如 `<left>DW</left>` / `<left>AW</left>`，按 component `<parameters>` 解析后比较）。端口位宽按任意 `[left:right]` 通用处理，不假设 32-bit；当前只校验 component 端口/参数，不生成或校验 busInterfaces、memoryMaps/addressBlock/register 或地址映射，Design 仅导出顶层自身。
+- **regtools 端到端闭环**：新增 `tests/test_regtools_closure.py` 与 `tests/fixtures/regtools_ip/`（固定 regtools main v1.1.0 / commit 4373988 的 32-bit APB 寄存器文件生成物：`access_kinds_apb_rf` RTL、2014/2022 component XML、最小 `reg_top` 工程）；验证 2014/2022 导出 Design 的 `componentRef` VLNV 与端口/参数口径一致，以及 autointeg wrapper + regtools 原始 component XML 的 `verify-ipxact` 闭环为 0 error / 0 warning（`access_kinds_apb_rf` OK）。fixture 再生成命令见 `docs/TESTING.md`，README 提供基于该 fixture 的简短闭环示例。
+- **Gitee Release 大文件同步加固**：单文件上传超时延长到 2 小时、失败最多重试 3 次并输出 UTC 时间戳/耗时/文件大小；Release 同时构建 Python sdist + wheel 并纳入 GitHub Release、`SHA256SUMS` 与 Gitee 同步；Gitee 同步先传 `SHA256SUMS` + wheel + sdist，再传体积较大的 zip / linux tar.gz；已存在的同名资产自动跳过（幂等）。
+- **文档与发布准备**：版本统一为 `2.2.0`（下载文件名 `autointeg-2.2.0-win-x64.zip` / `autointeg-2.2.0-linux-x64.tar.gz` / `autointeg-2.2.0.tar.gz` / `autointeg-2.2.0-py3-none-any.whl`）；README 中的 Gitee 镜像链接更新为 <https://gitee.com/asouthpark/autointeg>；开源后 CI（Python 3.11 / 3.13）与 Dependabot 依赖更新保持启用；完整测试 140 passed。
 
-## 2.1.0 要点
+## 2.1.0 要点（历史版本）
 
 - **开源**：项目以 **Apache License 2.0** 发布，新增 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、
   `CONTRIBUTING.md`（DCO，无 CLA）、`SECURITY.md` 与 `CHANGELOG.md`。

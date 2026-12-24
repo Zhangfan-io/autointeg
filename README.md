@@ -25,8 +25,8 @@
 
 | 平台 | 下载 | 说明 |
 |---|---|---|
-| Windows x64 | [autointeg-2.1.0-win-x64.zip](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.1.0-win-x64.zip) | 解压即用 |
-| Linux x64 | [autointeg-2.1.0-linux-x64.tar.gz](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.1.0-linux-x64.tar.gz) | `tar -xzf` 解压 |
+| Windows x64 | [autointeg-2.2.0-win-x64.zip](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.2.0-win-x64.zip) | 解压即用 |
+| Linux x64 | [autointeg-2.2.0-linux-x64.tar.gz](https://github.com/Zhangfan-io/autointeg/releases/latest/download/autointeg-2.2.0-linux-x64.tar.gz) | `tar -xzf` 解压 |
 | 演示工程 | [soc_demo.zip](https://github.com/Zhangfan-io/autointeg/releases/latest/download/soc_demo.zip) | 脱敏后的示例项目 |
 
 可执行程序压缩包内包含 `autointeg-ui`（本地工作台）和 `autointeg`（命令行）两个可执行文件，二者共用同目录下的 `_internal/`，移动时保持相对位置不变。
@@ -45,8 +45,8 @@ autointeg-ui.exe soc_demo      # Windows
 Release 同时提供 Python 包（sdist 与 wheel）：`autointeg-<version>.tar.gz` 与 `autointeg-<version>-py3-none-any.whl`（wheel 已内置工作台 `autointeg/ui/static/*` 静态资源），可直接用 pip 安装：
 
 ```bash
-pip install autointeg-2.1.0-py3-none-any.whl   # 或 autointeg-2.1.0.tar.gz
-python -m autointeg --version
+pip install autointeg-2.2.0-py3-none-any.whl   # 或从 sdist 安装：pip install autointeg-2.2.0.tar.gz
+python -m autointeg --version                   # autointeg 2.2.0
 python -m autointeg --help
 ```
 
@@ -228,7 +228,7 @@ autointeg export-ipxact <项目目录> [-o <目录>] [--vendor <vendor>] [--libr
 - VLNV 默认为 `zhangfan.io` / `autointeg` / `<module 或 top>` / `1.0`，可用 `--vendor`、`--library`、`--ip-version` 覆盖；命名空间为 `http://www.accellera.org/XMLSchema/IPXACT/1685-2014`（默认）或 `http://www.accellera.org/XMLSchema/IPXACT/1685-2022`（`--ipxact-version 2022`）。
 - 输出默认写入 `<项目目录>/out/ipxact/<component>.xml` 与 `<top>.design.xml`，指定 `-o` 时直接写入该目录；UTF-8、LF、2 空格缩进，component 按名称排序、design 按顶层排序、端口/参数保持声明顺序，连续导出字节一致。`--design` 的 stdout 汇总 `components`、`designs`、`component refs`、`connections`、`skipped`。
 - 端口位宽无法用常量求值时报告 `E_IPXACT_WIDTH_UNRESOLVED` 并中止；任何错误均零写入且不创建输出目录；退出码 `0/1/2` 与现有命令一致。
-- 范围限制：Design 只导出每个顶层自身（镜像顶层 wrapper 的直属实例与连接）；中间层级 wrapper 组件内部连接由其 RTL fileSet（`<module>.v`）承载，不再单独生成 design；不做 DesignConfiguration 引用、busInterface 或地址映射。
+- 范围限制：Design 只导出每个顶层自身（镜像顶层 wrapper 的直属实例与连接）；中间层级 wrapper 组件内部连接由其 RTL fileSet（`<module>.v`）承载，不再单独生成 design；不做 DesignConfiguration 引用、busInterfaces、memoryMaps/addressBlock/register（含 32-bit 及非 32-bit 寄存器位域）或地址映射；端口位宽按 RTL/IP-XACT 声明的任意 `[left:right]` 通用处理，不假设 32-bit。
 
 ### IP-XACT 2014 / 2022 一致性校验（`verify-ipxact`）
 
@@ -238,7 +238,7 @@ autointeg verify-ipxact <项目目录> <IP-XACT目录或XML> [--strict]
 
 用于 IP 交付前检查外部 IP-XACT 2014/2022 component 描述与当前工程 RTL 是否一致，也为后续导入打基础（当前只做 component 校验，只读、不改写任何文件）：
 
-- 输入：单个 XML 文件或目录；目录递归扫描 `*.xml`（按相对路径排序），可混放 2014 与 2022 两种版本的 component XML。自动识别 2014（`.../1685-2014`）与 2022（`.../1685-2022`）namespace，不依赖前缀（任意前缀或默认 namespace 均可）；`<ipxact:design>` 文件跳过并给出 info 诊断 `I_IPXACT_SKIPPED_DESIGN`；XML 格式错误/非 2014 或 2022 namespace/缺 VLNV 或端口结构非法报告 `E_IPXACT_PARSE`（带文件名与行列），不抛栈。
+- 输入：单个 XML 文件或目录；目录递归扫描 `*.xml`（按相对路径排序），可混放 2014 与 2022 两种版本的 component XML。自动识别 2014（`.../1685-2014`）与 2022（`.../1685-2022`）namespace，不依赖前缀（任意前缀或默认 namespace 均可）；`<ipxact:design>` 文件跳过并给出 info 诊断 `I_IPXACT_SKIPPED_DESIGN`；XML 格式错误/非 2014 或 2022 namespace/缺 VLNV 或端口结构非法报告 `E_IPXACT_PARSE`（带文件名与行列），不抛栈。当前只解析 `<ipxact:wire>` 单向量端口（非 wire 端口或多维 `<vectors>` 报 `E_IPXACT_PARSE`），也不校验 busInterfaces、memoryMaps/register 等非端口/参数内容。
 - 期望值：复用 `export-ipxact` 的 `collect_components`（生成 wrapper + 唯一叶子 IP）；按 **component name** 匹配，提取外部 component 的 VLNV（写入 details）但不因 VLNV 不同报错。
 - 端口：按 name 匹配（顺序不同不算错误）；缺失/多余端口、方向不同、位宽/`left`/`right` 不同均报 `E_IPXACT_MISMATCH`（消息含 component、port、期望值与实际值）；标量端口按 1 bit / `[0:0]` 比较。
 - 参数：只比较 RTL 侧可求常量的默认参数；IP-XACT 缺少该参数或字面量与期望值不同报 `W_IPXACT_PARAM_MISMATCH`（支持十进制、`0x/0b/0o` 与 Verilog 字面量如 `8'h08`，按数值比较）；非字面量值（如 `BASE_WIDTH*2`、`$clog2(16)`）跳过不误报；多余的 IP-XACT 参数忽略。
@@ -259,6 +259,26 @@ PYTHONPATH=src python -m regtools generate examples/access_kinds.ir.json --emit 
 #       <tmp>/x2022/access_kinds/access_kinds.xml -> tests/fixtures/regtools_ip/access_kinds_2022.xml
 # RTL 复制到 tests/fixtures/regtools_ip/rtl/ 与 tests/fixtures/regtools_ip/project/rtl/
 ```
+
+#### 与 regtools 闭环示例（基于仓库内 fixture）
+
+`tests/fixtures/regtools_ip/project` 是最小 autointeg 工程（顶层 `reg_top` 的 `u_reg` 实例引用 regtools 生成的 `access_kinds_apb_rf`，`check` 为 0 error / 0 warning）。以下命令可跑通“导出 wrapper + regtools 原始 component XML → 校验”闭环（Linux/macOS shell；Windows 请把 `/tmp` 换成本机临时目录）：
+
+```bash
+python -m autointeg check tests/fixtures/regtools_ip/project
+python -m autointeg export-ipxact tests/fixtures/regtools_ip/project \
+    -o /tmp/regtools_closure/out --design
+mkdir -p /tmp/regtools_closure/verify
+# 只放 autointeg 导出的 wrapper 与 regtools 原始 leaf component；
+# 不放同名 autointeg leaf（access_kinds_apb_rf.xml）与 design XML。
+cp /tmp/regtools_closure/out/reg_top.xml \
+   tests/fixtures/regtools_ip/access_kinds_2014.xml \
+   /tmp/regtools_closure/verify/
+python -m autointeg verify-ipxact tests/fixtures/regtools_ip/project /tmp/regtools_closure/verify
+# -> checked: 2 component(s)，mismatch: 0 error(s), warning: 0 warning(s)，result: OK
+```
+
+2022 闭环：`export-ipxact` 追加 `--ipxact-version 2022`，并把 `access_kinds_2014.xml` 换成 `access_kinds_2022.xml`。
 
 ## 构建输出
 
