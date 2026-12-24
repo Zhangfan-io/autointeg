@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (c) 2026 Zhangfan -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="autointeg-token" content="__AUTOINTEG_TOKEN__">
+<title>AutoInteg 配置工作台</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">AutoInteg<small id="sideProject">-</small></div>
+    <nav class="side-nav" id="sideNav" aria-label="工作台导航">
+      <button type="button" class="nav-link active" data-view="module"><span>模块工作台</span></button>
+      <button type="button" class="nav-link" data-view="connections"><span>连接总表</span><span class="n" id="navConnCount">0</span></button>
+      <button type="button" class="nav-link" data-view="project"><span>项目与检查</span><span class="n" id="navDiagCount">0</span></button>
+      <button type="button" class="nav-link" data-view="compare"><span>连接比较</span></button>
+    </nav>
+    <div class="side-report">
+      <div class="side-label">HTML 报告</div>
+      <div class="side-report-row">
+        <span id="sideReportState" class="side-report-state">未生成报告</span>
+        <button type="button" class="btn small" id="btnSideOpenReport" disabled title="用系统默认浏览器打开 out/report.html">打开报告</button>
+      </div>
+    </div>
+    <div class="hier-section">
+      <div class="hier-head"><span class="side-label">层级结构</span><span class="hier-actions"><button type="button" class="side-add-btn" id="btnAddLayer" title="选择父层级和子节点，封装成新的 Hierarchy 层级">+ 添加层级</button><button type="button" class="side-add-btn" id="btnAddInstance" title="在层级中实例化一个 IP 模块">+ 添加实例</button></span></div>
+      <input id="hierFilter" class="side-input" type="search" placeholder="筛选实例 / 模块类型" autocomplete="off" aria-label="筛选层级">
+      <div id="hierTree" class="hier-tree"></div>
+    </div>
+    <div class="side-foot">
+      项目<br><b id="sideProjectDir">-</b><br>
+      顶层模块<br><b id="sideTopModule">-</b><br>
+      当前顶层<br><b id="sideTopInstance">-</b><br>
+      配置<br><b id="sideCfgFile">-</b>
+      <select id="topSelect" class="select compact hidden" aria-label="切换顶层模块"></select>
+      <button type="button" class="side-link hidden" id="btnOpenTopModule" title="切换顶层">切换顶层</button>
+    </div>
+    <div id="sideResizer" class="side-resizer" role="separator" aria-orientation="vertical" aria-label="调整侧边栏宽度" aria-valuemin="200" aria-valuemax="520" aria-valuenow="252" tabindex="0" title="拖动调整侧边栏宽度，双击恢复默认"></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar" id="topbar">
+      <div class="topbar-title">
+        <h1 id="pageTitle">模块工作台</h1>
+        <div class="sub" id="pageSubtitle">正在加载工程…</div>
+      </div>
+      <div class="topbar-right">
+        <div class="badges">
+          <button type="button" class="pill clickable" id="validationPill" title="仅结构 / 语法 / 位宽 / 连接检查，不含功能仿真">加载中</button>
+          <span class="pill" id="saveState">加载中</span>
+          <button type="button" class="pill clickable" id="reportState" title="报告状态">报告状态…</button>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn" id="btnDiff" title="预览草稿与磁盘配置的差异">查看改动</button>
+          <button type="button" class="btn danger" id="btnDiscard">放弃修改</button>
+          <button type="button" class="btn primary" id="btnPrimary" title="保存配置并同时生成 RTL 与离线 HTML 报告（Ctrl+S）">保存并生成 RTL 与报告</button>
+        </div>
+      </div>
+    </header>
+
+    <div id="banner" class="banner hidden" role="alert"></div>
+
+    <main class="content" id="content">
+      <!-- 模块工作台：层级树/快速跳转 + RTL 顺序单表端口（方向列） -->
+      <section class="view" id="view-module">
+        <div class="module-search" id="moduleSearchBox">
+          <div class="module-nav" role="group" aria-label="模块跳转历史">
+            <button type="button" class="btn small module-nav-btn" id="btnModuleBack" disabled aria-label="返回上一个模块位置" title="返回上一个模块位置（Alt+←）">←</button>
+            <button type="button" class="btn small module-nav-btn" id="btnModuleForward" disabled aria-label="前进到下一个模块位置" title="前进到下一个模块位置（Alt+→）">→</button>
+          </div>
+          <div class="module-search-field">
+            <input id="moduleSearch" class="input" type="search" placeholder="快速跳转：搜索实例 / 模块类型 / 端口名（回车跳转）" autocomplete="off" aria-label="搜索并跳转模块">
+          </div>
+          <div id="moduleSearchResults" class="module-search-results hidden"></div>
+        </div>
+        <div class="card module-card">
+          <div class="card-head">
+            <h2 id="moduleTitle">模块工作台</h2>
+            <span class="section-note" id="moduleSub"></span>
+            <button type="button" class="btn small hidden" id="btnOpenNodeModule" title="打开子模块">打开子模块</button>
+            <button type="button" class="btn small hidden" id="btnUnwrapNode" title="展开该层级（unwrap），保留内部实例与连接逻辑">展开该层级（unwrap）</button>
+            <button type="button" class="btn small danger hidden" id="btnDeleteNode" title="删除该实例/子树及其连接">删除实例/子树</button>
+          </div>
+          <div class="toolbar module-toolbar" id="moduleToolbar">
+            <input id="moduleFilter" class="input search" type="search" placeholder="筛选当前模块端口（端口名 / 路径 / 当前表达式，空格分隔多关键字）" autocomplete="off" aria-label="筛选当前模块端口">
+            <select id="moduleDir" class="select compact" aria-label="按方向或错误筛选端口">
+              <option value="all">全部端口</option>
+              <option value="input">仅 Input</option>
+              <option value="output">仅 Output</option>
+              <option value="inout">仅 Inout</option>
+              <option value="errors">仅错误端口</option>
+            </select>
+            <span id="moduleFilterInfo" class="hint"></span>
+          </div>
+          <div class="signal-bar" id="signalBar">
+            <label class="signal-bar-label" for="signalSearch">插入信号引用</label>
+            <span class="signal-bar-target" id="signalTargetLabel">双击表达式后可用</span>
+            <div class="signal-bar-field">
+              <input id="signalSearch" class="input" type="search" placeholder="先双击表格中的表达式进入编辑，再搜索源信号插入" autocomplete="off" aria-label="搜索源信号并插入" disabled>
+              <div id="signalResults" class="signal-results hidden"></div>
+            </div>
+          </div>
+          <div id="moduleBody"></div>
+          <div class="pager" id="modulePager">
+            <button type="button" class="btn small" id="btnModulePrev">上一页</button>
+            <span id="modulePageInfo" class="pager-info"></span>
+            <button type="button" class="btn small" id="btnModuleNext">下一页</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 连接总表 -->
+      <section class="view hidden" id="view-connections">
+        <div class="card">
+          <div class="card-head">
+            <h2>连接总表 <span class="count" id="connCount">0</span></h2>
+            <span class="section-note">cfg 中全部连接语句；可在表格中手写 LHS 与表达式 RHS，停止输入后自动校验。</span>
+          </div>
+          <div class="toolbar">
+            <input id="connFilter" class="input search" type="search" placeholder="筛选连接（匹配目标 LHS 或表达式 RHS，空格分隔多关键字）" autocomplete="off" aria-label="筛选连接">
+            <span id="connFilterInfo" class="hint"></span>
+            <button type="button" class="btn" id="btnAddConn">+ 新增连接</button>
+          </div>
+          <div class="tablewrap">
+            <table class="grid-table conn-table">
+              <thead>
+                <tr>
+                  <th class="col-idx">#</th>
+                  <th class="col-lhs">目标 LHS</th>
+                  <th class="col-rhs">表达式 RHS</th>
+                  <th class="col-width num">目标位宽</th>
+                  <th class="col-status">状态</th>
+                  <th class="col-ops">操作</th>
+                </tr>
+              </thead>
+              <tbody id="connBody"></tbody>
+            </table>
+          </div>
+          <div id="connEmpty" class="empty hidden">还没有连接。点击“+ 新增连接”后在表格中手写目标与表达式。</div>
+          <div class="pager" id="connPager">
+            <button type="button" class="btn small" id="btnConnPrev">上一页</button>
+            <span id="connPageInfo" class="pager-info"></span>
+            <button type="button" class="btn small" id="btnConnNext">下一页</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 项目与检查：项目/产物状态 + 自动校验诊断 + 顶层端口 + 显式 wire + naming -->
+      <section class="view hidden" id="view-project">
+        <div class="card">
+          <div class="card-head">
+            <h2>项目与产物状态</h2>
+            <span class="section-note">结构校验自动运行；保存只写 cfg，生成 RTL 与报告会同时更新 out/（RTL、filelist、baseline 与离线 HTML 报告）。</span>
+          </div>
+          <div id="statusDetail" class="status-detail"></div>
+          <div class="status-actions">
+            <button type="button" class="btn" id="btnOpenReport">打开本地报告</button>
+            <span id="openReportHint" class="hint"></span>
+          </div>
+        </div>
+        <div id="diagHost"></div>
+        <div class="card">
+          <div class="card-head">
+            <h2>顶层端口 <span class="count" id="topPortCount">0</span></h2>
+            <span class="section-note">顶层模块边界端口；修改后自动重新校验并更新连接表达式中的可用信号。</span>
+          </div>
+          <div class="toolbar">
+            <button type="button" class="btn" id="btnAddTopPort">+ 新增顶层端口</button>
+            <span class="hint">方向 input / output / inout；位选范围留空表示 1 bit，非默认位序写 msb:lsb（如 7:0）。</span>
+          </div>
+          <div class="tablewrap">
+            <table class="grid-table top-port-table">
+              <thead>
+                <tr><th>名称</th><th>方向</th><th>位选范围</th><th>状态</th><th>操作</th></tr>
+              </thead>
+              <tbody id="topPortBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>顶层线网 wire <span class="count" id="wireCount">0</span></h2>
+            <span class="section-note">显式顶层 wire（cfg 顶层声明，用于在连接表达式中按名称引用内部连线）；没有需要时可保持为空，不影响常规端口直连。</span>
+          </div>
+          <div class="toolbar">
+            <button type="button" class="btn" id="btnAddWire">+ 新增线网</button>
+            <span class="hint">位选范围留空表示 1 bit，非默认位序写 msb:lsb（如 7:0）。</span>
+          </div>
+          <div class="tablewrap">
+            <table class="grid-table wire-table">
+              <thead>
+                <tr><th>名称</th><th>位选范围</th><th>状态</th><th>操作</th></tr>
+              </thead>
+              <tbody id="wireBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>naming 生成设置</h2>
+            <span class="section-note">只影响 build 生成的封装模块内部端口/线网命名；不改变连接语义，也不影响语义基线。</span>
+          </div>
+          <div class="setting-row">
+            <label for="namingSelect" class="setting-label">naming 命名策略</label>
+            <select id="namingSelect" class="select">
+              <option value="full">full - 相对路径拼接（默认）</option>
+              <option value="shortest">shortest - 最短唯一局部名，冲突逐级补前缀</option>
+            </select>
+          </div>
+          <p class="section-note">层级结构、RTL 清单与 filelist 在本工作台只读；两个工程目录的连接关系比较在左侧“连接比较”页进行。</p>
+        </div>
+      </section>
+
+      <!-- 连接比较：两个工程目录 -->
+      <section class="view hidden" id="view-compare">
+        <div class="card">
+          <div class="card-head">
+            <h2>比较两个工程目录</h2>
+            <span class="section-note">只比较展开后的端点驱动表达式与 inout 并接组；忽略 cfg 排版、注释、wrapper 命名与层级分组。</span>
+          </div>
+          <div class="compare-dirs">
+            <div class="compare-dir-field">
+              <label class="field-label" for="compareDirA">目录 A（旧版本 / 源工程）</label>
+              <input id="compareDirA" class="input" type="text" spellcheck="false" autocomplete="off" placeholder="留空 = 当前工程源目录，或填工程目录路径">
+            </div>
+            <div class="compare-dir-field">
+              <label class="field-label" for="compareDirB">目录 B（新版本 / 目标工程）</label>
+              <input id="compareDirB" class="input" type="text" spellcheck="false" autocomplete="off" placeholder="例如：..\old_version 或 C:\work\old_project">
+            </div>
+          </div>
+          <div class="toolbar">
+            <button type="button" class="btn primary" id="btnCompareDirs">比较两个目录</button>
+            <span class="hint">相对路径按当前工程目录解析；只读比较，不写任何文件。</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>比较结果</h2>
+            <div class="actions">
+              <span id="compareBadge" class="badge neutral">未比较</span>
+              <button type="button" class="btn small" id="btnCompareExportCsv" disabled>导出 CSV</button>
+              <button type="button" class="btn small" id="btnCompareExportHtml" disabled>导出 HTML</button>
+            </div>
+          </div>
+          <p id="compareSummary" class="section-note"></p>
+          <p id="comparePaths" class="hint"></p>
+          <div id="compareToolbar" class="compare-toolbar hidden">
+            <input id="compareFilter" class="input search" type="search" placeholder="筛选连接变化（类型/顶层/端点/旧值/新值/说明）" autocomplete="off" aria-label="筛选连接变化">
+            <select id="compareKind" class="select compact" aria-label="按变化类型筛选"></select>
+            <select id="compareTop" class="select compact" aria-label="按顶层筛选"></select>
+            <span id="compareFilterInfo" class="hint"></span>
+          </div>
+          <div id="compareTableHost" class="tablewrap hidden"></div>
+          <div id="compareEmpty" class="empty">选择两个工程目录后点击“比较两个目录”。</div>
+          <div id="comparePager" class="pager hidden">
+            <button type="button" class="btn small" id="btnComparePrev">上一页</button>
+            <span id="comparePageInfo" class="pager-info"></span>
+            <button type="button" class="btn small" id="btnCompareNext">下一页</button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <div class="foot">AutoInteg 本地配置工作台 · 仅监听 127.0.0.1</div>
+  </div>
+</div>
+
+<dialog id="relationDialog" class="modal modal-wide">
+  <div class="modal-head">
+    <h2 id="relationTitle">连接关系</h2>
+    <button type="button" class="modal-x" id="btnCloseRelation" aria-label="关闭">关闭</button>
+  </div>
+  <div class="modal-body" id="relationBody"></div>
+  <div class="modal-foot">
+    <button type="button" class="btn" id="btnCloseRelationFoot">关闭</button>
+  </div>
+</dialog>
+
+<dialog id="diffDialog" class="modal modal-wide">
+  <div class="modal-head">
+    <h2 id="diffTitle">本次改动预览</h2>
+    <button type="button" class="modal-x" data-close="diffDialog" aria-label="关闭">关闭</button>
+  </div>
+  <div class="modal-body">
+    <div class="diff-tabs" role="tablist" aria-label="改动视图">
+      <button type="button" class="diff-tab active" id="diffTabText" role="tab" aria-selected="true" aria-controls="diffTextPane">配置文本改动</button>
+      <button type="button" class="diff-tab" id="diffTabConn" role="tab" aria-selected="false" aria-controls="diffConnPane">连接关系变化 <span class="badge neutral hidden" id="diffConnBadge"></span></button>
+    </div>
+    <p id="diffInfo" class="section-note"></p>
+    <div id="diffTextPane" role="tabpanel" aria-labelledby="diffTabText">
+      <pre id="diffText" class="diff-pre"></pre>
+    </div>
+    <div id="diffConnPane" class="hidden" role="tabpanel" aria-labelledby="diffTabConn">
+      <p id="diffConnSummary" class="section-note"></p>
+      <div class="toolbar">
+        <button type="button" class="btn small" id="btnDiffConnExportCsv" disabled>导出 CSV</button>
+        <button type="button" class="btn small" id="btnDiffConnExportHtml" disabled>导出 HTML</button>
+        <span id="diffConnExportInfo" class="hint"></span>
+      </div>
+      <div id="diffConnToolbar" class="compare-toolbar hidden">
+        <input id="diffConnFilter" class="input search" type="search" placeholder="筛选连接变化（类型/端点/旧值/新值/说明）" autocomplete="off" aria-label="筛选连接变化">
+        <select id="diffConnKind" class="select compact" aria-label="按变化类型筛选"></select>
+        <span id="diffConnFilterInfo" class="hint"></span>
+      </div>
+      <div id="diffConnTableHost" class="tablewrap hidden"></div>
+      <div id="diffConnEmpty" class="empty hidden"></div>
+      <div id="diffConnPager" class="pager hidden">
+        <button type="button" class="btn small" id="btnDiffConnPrev">上一页</button>
+        <span id="diffConnPageInfo" class="pager-info"></span>
+        <button type="button" class="btn small" id="btnDiffConnNext">下一页</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn" id="btnCancelSave" data-close="diffDialog">取消</button>
+    <button type="button" class="btn" id="btnSaveOnly" title="仅写入 cfg，不生成 RTL">仅保存配置</button>
+    <button type="button" class="btn primary" id="btnSaveBuild" title="保存配置并同时生成 RTL 与离线 HTML 报告">保存并生成 RTL 与报告</button>
+  </div>
+</dialog>
+
+<dialog id="discardDialog" class="modal">
+  <div class="modal-head">
+    <h2>放弃未保存修改？</h2>
+    <button type="button" class="modal-x" data-close="discardDialog" aria-label="关闭">关闭</button>
+  </div>
+  <div class="modal-body">
+    <p class="section-note">将丢弃当前所有未保存的改动（高亮行/表达式、顶层端口、线网与 naming 修改），重新加载并恢复到磁盘上的配置内容；不会改写磁盘文件。</p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn" data-close="discardDialog">取消</button>
+    <button type="button" class="btn danger" id="btnConfirmDiscard">放弃修改并还原</button>
+  </div>
+</dialog>
+
+<dialog id="buildDialog" class="modal modal-wide">
+  <div class="modal-head">
+    <h2 id="buildTitle">生成 RTL 与报告</h2>
+    <button type="button" class="modal-x" data-close="buildDialog" aria-label="关闭">关闭</button>
+  </div>
+  <div class="modal-body" id="buildBody"></div>
+  <div class="modal-foot">
+    <button type="button" class="btn" data-close="buildDialog">关闭</button>
+    <button type="button" class="btn primary hidden" id="btnBuildOpenReport">打开报告</button>
+  </div>
+</dialog>
+
+<dialog id="addInstanceDialog" class="modal">
+  <div class="modal-head">
+    <h2>添加 IP 实例</h2>
+    <button type="button" class="modal-x" data-close="addInstanceDialog" aria-label="关闭">关闭</button>
+  </div>
+  <div class="modal-body add-instance-body">
+    <p class="section-note" id="addInstNote">在选中的父层级下添加 IP 模块实例。IP 的 RTL 文件必须位于项目根 <code>rtl.f</code> 清单中；只会解析这里指定的 RTL 文件。</p>
+    <label class="field-label" for="addInstParent">父层级</label>
+    <select id="addInstParent" class="select"></select>
+    <label class="field-label" for="addInstName">实例名</label>
+    <input id="addInstName" class="input" type="text" spellcheck="false" autocomplete="off" placeholder="如 u_uart">
+    <label class="field-label" for="addInstFile">RTL 文件（rtl.f 中列出的相对路径）</label>
+    <select id="addInstFile" class="select"></select>
+    <label class="field-label" for="addInstModule">IP 模块名（该 RTL 文件中的 module 名）</label>
+    <input id="addInstModule" class="input" type="text" spellcheck="false" autocomplete="off" placeholder="如 uart_ctrl">
+    <label class="field-label" for="addInstParams">参数覆盖（可选）</label>
+    <input id="addInstParams" class="input" type="text" spellcheck="false" autocomplete="off" placeholder="W=8, DEPTH=16">
+    <p id="addInstInfo" class="hint"></p>
+    <p id="addInstError" class="hint err hidden"></p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn" id="btnCancelAddInstance" data-close="addInstanceDialog">取消</button>
+    <button type="button" class="btn primary" id="btnConfirmAddInstance">添加</button>
+  </div>
+</dialog>
+
+<dialog id="addLayerDialog" class="modal">
+  <div class="modal-head">
+    <h2>封装新层级</h2>
+    <button type="button" class="modal-x" data-close="addLayerDialog" aria-label="关闭">关闭</button>
+  </div>
+  <div class="modal-body add-instance-body">
+    <p class="section-note">自底向上封装：把父层级下选中的直接子节点（IP 实例或子 Hierarchy 层级）移动到新的 Hierarchy 层级中，路径与连接自动改写，保留逻辑并做等价校验。</p>
+    <label class="field-label" for="addLayerParent">父层级</label>
+    <select id="addLayerParent" class="select"></select>
+    <label class="field-label" for="addLayerName">新层级名</label>
+    <input id="addLayerName" class="input" type="text" spellcheck="false" autocomplete="off" placeholder="如 u_periph">
+    <label class="field-label">封装选中的直接子节点</label>
+    <div id="addLayerChildren" class="layer-children"></div>
+    <p id="addLayerInfo" class="hint"></p>
+    <p id="addLayerError" class="hint err hidden"></p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn" data-close="addLayerDialog">取消</button>
+    <button type="button" class="btn primary" id="btnConfirmAddLayer">封装为层级</button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

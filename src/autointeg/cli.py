@@ -1,0 +1,204 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Zhangfan
+from __future__ import annotations
+
+import argparse
+import sys
+from typing import Any, Optional
+
+from . import __version__
+from .diagnostics import Diagnostic, DiagSink
+from .project import initialize_project
+from .service import (
+    build_project,
+    check_project,
+    compare_projects,
+    counts as _counts,
+    diag_lines,
+    has_errors as _has_errors,
+    sorted_diags as _sorted_diags,
+)
+
+# ---------------------------------------------------------------------------
+# Diagnostics presentation helper (formatting lives in service.diag_lines)
+# ---------------------------------------------------------------------------
+
+def _print_diags_grouped(diags: list[Diagnostic], out=None, error_limit: int = 30, warning_limit: int = 3) -> None:
+    if out is None:
+        out = sys.stdout
+    for line in diag_lines(diags, error_limit=error_limit, warning_limit=warning_limit):
+        print(line, file=out)
+
+
+def _format_diff(diff: Any, limit: int = 140) -> str:
+    def short(v: Any) -> str:
+        s = "undriven" if v is None else str(v)
+        return s if len(s) <= limit else s[:limit - 1] + "…"
+
+    msg = f"[{diff.kind}] {diff.message}"
+    if diff.old is not None or diff.new is not None:
+        msg += f" | old={short(diff.old)} -> new={short(diff.new)}"
+    return msg
+
+
+# ---------------------------------------------------------------------------
+# lift
+# ---------------------------------------------------------------------------
+
+def cmd_lift(args: argparse.Namespace) -> int:
+    try:
+        result = initialize_project(args.rtl_folder, args.output)
+    except Exception as exc:
+        print(f"autointeg lift failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"autointeg lift ok -> {result['project_dir']}")
+    print(f"  rtl.f: {result['rtl_f']}")
+    print(f"  tops: {', '.join(result['tops'])}")
+    print(f"  design files: {len(result['design_files'])}")
+    for f in result["design_files"]:
+        print(f"    {f}")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# check
+# ---------------------------------------------------------------------------
+
+def cmd_check(args: argparse.Namespace) -> int:
+    sink = DiagSink()
+    design, units, comparisons = check_project(
+        args.config, sink, baseline_ref=args.baseline, need_flat=True)
+    diags = _sorted_diags(sink.items)
+    counts = _counts(diags)
+    ok = not _has_errors(diags) and design is not None and bool(units)
+    mismatch = any(not c["equivalent"] for c in comparisons.values())
+    print(f"autointeg check {args.config}")
+    if design is not None:
+        print(f"  project: {design.project_name} ({len(design.design_files)} cfg file(s), "
+              f"{len(design.rtl_files)} rtl.f file(s))")
+        if design.tops:
+            print(f"  top module(s): {', '.join(design.tops)}")
+    print(f"  diagnostics: {counts['error']} error(s), {counts['warning']} warning(s)")
+    if diags:
+        _print_diags_grouped(diags)
+    for top in sorted(comparisons):
+        c = comparisons[top]
+        print(f"  baseline[{top}]: {'EQUIVALENT' if c['equivalent'] else 'DIFFERENT'} "
+              f"({c['compared_points']} endpoint bits, {c['compared_instances']} IP instances)")
+        if not c["equivalent"]:
+            for diff in c["differences"][:30]:
+                print(f"    {_format_diff(diff)}")
+            if len(c["differences"]) > 30:
+                print(f"    ... ({len(c['differences']) - 30} more differences)")
+    if not ok:
+        return 1
+    if mismatch:
+        return 1
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# build (delegates to the shared core service used by the UI as well)
+# ---------------------------------------------------------------------------
+
+def cmd_build(args: argparse.Namespace) -> int:
+    result = build_project(args.config, args.output)
+    if result.get("stdout"):
+        sys.stdout.write(result["stdout"])
+    if result.get("stderr"):
+        sys.stderr.write(result["stderr"])
+    return int(result.get("exit_code", 1))
+
+
+# ---------------------------------------------------------------------------
+# compare: connection relations between two project folders
+# ---------------------------------------------------------------------------
+
+def cmd_compare(args: argparse.Namespace) -> int:
+    result = compare_projects(args.project_a, args.project_b)
+    print(f"autointeg compare {args.project_a} {args.project_b}")
+    if not result["ok"]:
+        for side, label in (("a", "A"), ("b", "B")):
+            diags = result["diagnostics"][side]
+            counts = _counts(diags)
+            print(f"  {label} diagnostics: {counts['error']} error(s), {counts['warning']} warning(s)")
+            if diags:
+                _print_diags_grouped(diags)
+        print("  result: INVALID (fix project errors first)")
+        return 1
+    all_tops = sorted(set(result["tops_a"]) | set(result["tops_b"]))
+    print(f"  top module(s): {', '.join(all_tops)}")
+    print(f"  compared: {result['compared_points']} endpoint bits, "
+          f"{result['compared_instances']} IP instances")
+    for top in sorted(result["comparisons"]):
+        c = result["comparisons"][top]
+        status = c["status"]
+        if status == "equivalent":
+            print(f"  connections[{top}]: EQUIVALENT ({c['compared_points']} endpoint bits, "
+                  f"{c['compared_instances']} IP instances)")
+            continue
+        if status == "different":
+            diffs = c["differences"]
+            print(f"  connections[{top}]: DIFFERENT ({len(diffs)} change(s), "
+                  f"{c['compared_points']} endpoint bits compared)")
+            for diff in diffs[:50]:
+                print(f"    {_format_diff(diff)}")
+            if len(diffs) > 50:
+                print(f"    ... ({len(diffs) - 50} more differences)")
+        elif status in ("only_in_a", "only_in_b"):
+            print(f"  top[{top}]: only present in {'A' if status == 'only_in_a' else 'B'}")
+    if result["equivalent"]:
+        print("  result: connection relations EQUIVALENT")
+        return 0
+    print("  result: connection relations DIFFERENT")
+    return 1
+
+
+# ---------------------------------------------------------------------------
+# argparse: lift / check / build / compare; option names -o and --baseline
+# ---------------------------------------------------------------------------
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        prog="autointeg",
+        description="Folder-driven path-based RTL integration wrapper generator, validator and connection comparison tool.",
+    )
+    ap.add_argument("--version", action="version", version=f"autointeg {__version__}")
+    sub = ap.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("lift", help="initialize a project from a pure RTL folder (rtl.f + example design cfgs)")
+    p.add_argument("rtl_folder", help="folder containing RTL .v/.sv files")
+    p.add_argument("-o", dest="output", default=None, help="project folder to initialize (default: in-place)")
+    p.set_defaults(func=cmd_lift)
+
+    p = sub.add_parser("check", help="validate a project folder and optionally gate against a baseline file")
+    p.add_argument("config", help="project folder (containing rtl.f and design/)")
+    p.add_argument("--baseline", default=None,
+                   help="baseline.json file path; exit 1 if connection relations differ")
+    p.set_defaults(func=cmd_check)
+
+    p = sub.add_parser("build", help="validate and generate wrappers, filelist, baseline and static report")
+    p.add_argument("config", help="project folder (containing rtl.f and design/)")
+    p.add_argument("-o", dest="output", default=None, help="output directory (default: <project>/out)")
+    p.set_defaults(func=cmd_build)
+
+    p = sub.add_parser("compare", help="compare connection relations between two project folders")
+    p.add_argument("project_a", help="first project folder (containing rtl.f and design/)")
+    p.add_argument("project_b", help="second project folder (containing rtl.f and design/)")
+    p.set_defaults(func=cmd_compare)
+    return ap
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = build_arg_parser()
+    args = parser.parse_args(argv)
+    try:
+        return int(args.func(args))
+    except BrokenPipeError:
+        return 0
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return 130
+    except Exception as exc:  # unexpected internal failure => exit code 2
+        print(f"autointeg internal error: {exc}", file=sys.stderr)
+        return 2

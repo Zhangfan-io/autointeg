@@ -1,0 +1,123 @@
+name: build-release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            tag: win-x64
+          - os: ubuntu-latest
+            tag: linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller==6.22.3 pyslang==11.0.0
+
+      - name: Build bundle
+        run: python packaging/build_release.py --out-dir dist-release
+
+      - name: Smoke test (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p dist-release/smoke
+          tar -xzf dist-release/autointeg-*-linux-x64.tar.gz -C dist-release/smoke
+          bundle="$(find dist-release/smoke -mindepth 1 -maxdepth 1 -type d | head -n1)"
+          "$bundle/autointeg" --version
+          "$bundle/autointeg-ui" --help >/dev/null
+          cp -r examples/demo_soc "$RUNNER_TEMP/demo_soc"
+          "$bundle/autointeg" check "$RUNNER_TEMP/demo_soc" >/dev/null
+          "$bundle/autointeg" build "$RUNNER_TEMP/demo_soc" >/dev/null
+          "$bundle/autointeg" compare "$RUNNER_TEMP/demo_soc" "$RUNNER_TEMP/demo_soc" >/dev/null
+          "$bundle/autointeg-ui" --no-open --port 18933 "$RUNNER_TEMP/demo_soc" >"$RUNNER_TEMP/ui.log" 2>&1 &
+          ui_pid=$!
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:18933/ >/dev/null && curl -fsS http://127.0.0.1:18933/static/app.css >/dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+          curl -fsS http://127.0.0.1:18933/ >/dev/null
+          kill "$ui_pid" || true
+          wait "$ui_pid" 2>/dev/null || true
+
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Expand-Archive -Path (Get-ChildItem dist-release -Filter 'autointeg-*-win-x64.zip').FullName -DestinationPath dist-release\smoke -Force
+          $bundle = (Get-ChildItem dist-release\smoke -Directory | Select-Object -First 1).FullName
+          & "$bundle\autointeg.exe" --version
+          & "$bundle\autointeg-ui.exe" --help | Select-Object -First 2
+          Copy-Item -Recurse examples\demo_soc "$env:RUNNER_TEMP\demo_soc"
+          & "$bundle\autointeg.exe" check "$env:RUNNER_TEMP\demo_soc" | Select-Object -Last 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$bundle\autointeg.exe" build "$env:RUNNER_TEMP\demo_soc" | Select-Object -Last 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$bundle\autointeg.exe" compare "$env:RUNNER_TEMP\demo_soc" "$env:RUNNER_TEMP\demo_soc" | Select-Object -Last 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: autointeg-${{ matrix.tag }}
+          path: |
+            dist-release/autointeg-*.zip
+            dist-release/autointeg-*.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: bundle
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download bundle artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: autointeg-*
+          path: dist-release
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        shell: bash
+        working-directory: dist-release
+        run: |
+          set -euo pipefail
+          ls -l
+          sha256sum autointeg-*.zip autointeg-*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          assets=(dist-release/autointeg-*.zip dist-release/autointeg-*.tar.gz dist-release/SHA256SUMS)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists; updating assets."
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          else
+            echo "Creating release $TAG."
+            gh release create "$TAG" "${assets[@]}" --title "$TAG" --generate-notes
+          fi

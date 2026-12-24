@@ -1,0 +1,74 @@
+name: sync-gitee
+
+# 把 GitHub 主仓同步到 Gitee 镜像。
+# 需要的仓库 Secret（二选一，均未配置时自动跳过，不报错）：
+#   - GITEE_DEPLOY_KEY: Gitee 仓库部署私钥（推荐，需在 Gitee 仓库设置中开启写权限）
+#   - GITEE_TOKEN:     Gitee 私人令牌（HTTPS 推送用；用户名由 vars.GITEE_USER 指定，默认 Zhangfan-io）
+# 可选仓库 Variable：
+#   - GITEE_REPO: Gitee 仓库路径，默认 Zhangfan-io/autointeg
+#   - GITEE_USER: Gitee 用户名（使用 GITEE_TOKEN 时），默认 Zhangfan-io
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-gitee
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    env:
+      GITEE_DEPLOY_KEY: ${{ secrets.GITEE_DEPLOY_KEY }}
+      GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+      GITEE_USER: ${{ vars.GITEE_USER }}
+      GITEE_REPO: ${{ vars.GITEE_REPO }}
+    steps:
+      - name: Check Gitee credentials
+        id: creds
+        run: |
+          if [ -n "$GITEE_DEPLOY_KEY" ] || [ -n "$GITEE_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Gitee credentials found; mirror sync will run."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "No GITEE_DEPLOY_KEY / GITEE_TOKEN secret configured; skipping Gitee mirror sync."
+          fi
+
+      - name: Checkout
+        if: steps.creds.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push to Gitee mirror
+        if: steps.creds.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          target_repo="${GITEE_REPO:-Zhangfan-io/autointeg}"
+          if [ -n "$GITEE_DEPLOY_KEY" ]; then
+            key_file="$RUNNER_TEMP/gitee_deploy_key"
+            printf '%s\n' "$GITEE_DEPLOY_KEY" > "$key_file"
+            chmod 600 "$key_file"
+            mkdir -p ~/.ssh
+            ssh-keyscan -H gitee.com >> ~/.ssh/known_hosts 2>/dev/null || true
+            export GIT_SSH_COMMAND="ssh -i $key_file -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+            remote="git@gitee.com:${target_repo}.git"
+          else
+            remote="https://${GITEE_USER:-Zhangfan-io}:${GITEE_TOKEN}@gitee.com/${target_repo}.git"
+          fi
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          # 镜像同步：强制覆盖 main 与所有 tag，不删除 Gitee 上的其他分支。
+          git push --force "$remote" "refs/heads/main:refs/heads/main"
+          git push --force "$remote" --tags
+          echo "Gitee mirror synced: ${target_repo}"

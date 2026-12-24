@@ -8,13 +8,16 @@
   <a href="https://github.com/Zhangfan-io/autointeg/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Zhangfan-io/autointeg?style=flat-square&color=0F766E"></a>
   <img alt="Windows x64 / Linux x64" src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64-475569?style=flat-square">
   <img alt="offline" src="https://img.shields.io/badge/runtime-offline-334155?style=flat-square">
+  <img alt="license" src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square">
 </p>
 
 <p align="center">
   <img src="assets/demo.gif" alt="autointeg 工作台演示：行内编辑、Output 负载、连接总表与封装新层级" width="100%">
 </p>
 
-`autointeg` 是面向结构化 Verilog RTL 的自动集成工具：读取 `rtl.f` 和路径式 `.cfg`，自动推导层级、校验端口方向与连接关系，生成 Verilog-2001 结构 wrapper、`filelist.f`、语义基线与离线 HTML 报告。
+`autointeg` 是面向结构化 Verilog RTL 的自动集成工具：从 **RTL filelist + 文件夹内分散的路径式 cfg** 出发，校验层次/端口/位宽/连接，生成 Verilog-2001 结构 wrapper、`filelist.f`、语义 baseline 与离线静态审查报告，并支持比较两个工程目录的连接关系；同时提供本地浏览器配置工作台。
+
+> **Gitee 镜像**：<https://gitee.com/zhangfan-io/autointeg>（占位链接，待镜像同步后生效；主仓为 GitHub `Zhangfan-io/autointeg`）
 
 ## 下载与运行
 
@@ -37,6 +40,30 @@ autointeg-ui.exe soc_demo      # Windows
 
 浏览器会自动打开工作台。把路径换成自己的 RTL 文件夹或工程目录也可以：纯 RTL 文件夹会在首次启动时初始化成项目，已有 `rtl.f` 与 `design/` 的工程直接加载。工作台只监听 `127.0.0.1`，启动时生成随机访问 token，并启用 Host 校验和 CSP。
 
+后续版本的 Release 会随附 `SHA256SUMS` 校验文件，可用 `sha256sum -c SHA256SUMS` 校验下载的归档。
+
+## 从源码安装与运行
+
+需要 **Python >= 3.11**。运行时依赖只有 `pyslang`（用于解析 RTL 端口/参数），其余全部为 Python 标准库，运行期不访问网络。
+
+```bash
+git clone https://github.com/Zhangfan-io/autointeg.git
+cd autointeg
+
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# Linux/macOS: source .venv/bin/activate
+
+pip install -e .            # 运行即可；如需跑测试：pip install -e ".[dev]"
+
+python -m autointeg --help
+python -m autointeg check examples/demo_soc
+python -m autointeg build examples/demo_soc -o examples/demo_soc/out
+python -m autointeg-ui examples/demo_soc     # 启动本地工作台
+```
+
+安装后也可以直接使用 `autointeg` / `autointeg-ui` 入口命令。源码仓库自带合成回归工程 `examples/demo_soc`，用于快速验证环境与演示 2.0 的工程模型。
+
 ## 工作台
 
 模块工作台左侧是层级树，右侧按 RTL 声明顺序列出端口、方向、位宽、连接表达式和检查状态。双击表达式进入行内编辑，顶部信号条用于搜索并插入源信号：
@@ -53,110 +80,196 @@ autointeg-ui.exe soc_demo      # Windows
 
 连接总表按行展示 cfg 中的全部连接，可直接修改左侧目标与右侧表达式，失去焦点后自动校验。项目与检查页汇总项目/产物状态、按规则分组的诊断、顶层端口、显式 wire 与 naming 设置。左侧“连接比较”页只比较两个工程目录：目录 A 填旧版本/源工程（留空 = 当前工程源目录），目录 B 填新版本/目标工程；结果按统一表格列出类型、顶层、端点、旧值、新值、说明，支持搜索、按类型/顶层筛选、分页，并可导出 CSV 或离线 HTML。比较只看展开后的连接关系，忽略 cfg 排版、注释、wrapper 命名与层级分组。顶部“查看改动”用于当前草稿与磁盘源目录的保存预览，内含“配置文本改动”和“连接关系变化”两个页签，也可导出 CSV/HTML。保存前先在内存中校验草稿并展示 diff 摘要，旧文件备份到 `.autointeg/backups/`；如果磁盘文件已被外部修改，则返回冲突并拒绝覆盖。
 
-## 生成的 wrapper
+## 核心模型（2.0）
 
-在工作台保存并生成后，`out/` 下会生成每个顶层及其层级对应的 wrapper、合并后的 `filelist.f`、`baseline.json` 和离线报告：
+项目就是一个文件夹：
+
+```text
+project/
+  rtl.f                 # 必须存在；唯一 RTL 文件清单
+  design/               # 路径式 cfg 片段，平铺分散，不放子目录
+    top.cfg             # 顶层端口/线网/边界连接
+    uart_ctrl.cfg       # 每个 IP module 一个平铺 cfg（多顶层时 <top>__<module>.cfg）
+    sync_fifo.cfg
+    ...
+  out/                  # 构建输出
+  .autointeg/           # 构建状态、备份（不保存版本历史或模块索引缓存）
+```
+
+- **IP 模块**：由 `rtl.f` 中 RTL 定义的模块，端口/参数通过 pyslang 按需解析。
+- **Hierarchy 节点**：由 cfg 中的完整实例路径自动推导，例如 `top.u_subsys.u_uart` 推导出 `u_subsys`，不需要任何中间层级 cfg，也不生成 `u_DIGTOP__u_vcore__...` 这类路径拼名文件。
+- **顶层**：实例路径第一段；不同第一段就是不同顶层，多顶层同时生成。
+- 没有 `project.cfg`，没有旧扁平 cfg 兼容，没有旧模块 cfg 兼容，没有全工程模块目录/持久化缓存。
+
+## cfg 语法
+
+每个 IP 实例用一个块描述：`ip` 行写完整实例路径与 RTL 文件来源；块内 `connect` 左侧只写**局部端口名**，不写层级；右侧表达式使用从顶层开始的完整路径。叶子 IP 的 output 不写真实连接，由其他块的 RHS 引用/顶层输出推导，并在 canonical cfg 中以注释展示负载。
+
+```text
+// design/top.cfg
+// 顶层端口可全部从连接推导；歧义时使用显式 port / wire
+port demo_soc.gpio_pad inout [7:0];
+
+// design/uart_ctrl.cfg
+ip demo_soc.u_subsys.u_uart : uart_ctrl from "rtl/uart_ctrl.v" {
+    connect clk = demo_soc.clk; // input
+    connect rst_n = demo_soc.rst_n; // input
+    connect rx_data = demo_soc.uart_rx_data; // input [7:0]
+    connect rx_valid = demo_soc.uart_rx_valid; // input
+    // output tx_data [7:0] -> demo_soc.u_subsys.u_fifo.din
+    // output tx_data [7:0] -> demo_soc.uart_tx_data
+    // output tx_valid -> demo_soc.u_subsys.u_fifo.wr_en
+    // output tx_valid -> demo_soc.uart_tx_valid
+    // output busy -> demo_soc.uart_busy
+}
+
+// design/sync_fifo.cfg
+ip demo_soc.u_subsys.u_fifo : sync_fifo (WIDTH = 8, DEPTH = 16) from "rtl/sync_fifo.v" {
+    connect clk = demo_soc.clk; // input
+    connect wr_en = demo_soc.u_subsys.u_uart.tx_valid; // input
+    connect din = demo_soc.u_subsys.u_uart.tx_data; // input [7:0]
+    connect rd_en = demo_soc.fifo_rd_en; // input
+    // output dout [7:0] -> demo_soc.fifo_rdata
+    // output full -> demo_soc.fifo_full
+    // output empty -> demo_soc.fifo_empty
+}
+
+// design/top.cfg（顶层边界 sink 映射，仍写显式顶层信号）
+connect demo_soc.fifo_rdata = demo_soc.u_subsys.u_fifo.dout; // output [7:0]
+```
+
+规则：
+
+- `ip <完整路径> : <IP模块名> [(参数...)] from "<RTL文件相对路径>" { ... }`
+  - 路径至少包含顶层和实例名；`from` 文件必须位于 `rtl.f` 展开后的集合中；
+  - 只解析该文件中指定名称的 IP module，不登记其它模块；
+  - 无连接/无 output 的实例也可写成单行 `ip path : module from "file";`。
+- 块内 `connect <局部端口或位选> = <表达式>;`
+  - 左侧只能是本实例局部端口名，例如 `connect hclk = ...;`、`connect pstrb[3:0] = ...;`；写层级前缀会报 `E_CFG_SYNTAX`；
+  - 块内注释（`// input [7:0]`、`// output ... -> ...`）由 canonical writer 自动生成，解析时忽略。
+- 顶层 `connect <top.signal> = <表达式>;` 用于顶层 output/内部 wire 的 sink 映射；顶层端口方向/位宽由连接来源自动推导。
+- 叶子 IP **output 不需要写连接**：只要其他块的 RHS 引用了 `top...u_inst.out`，或在顶层 `connect top.sig = top...u_inst.out;` 中作为源，该 output 就被自动推导；未使用的 output 给出 `W_UNUSED_OUTPUT`。canonical writer 在块尾以注释列出每个 output 及其推导负载。
+- 表达式支持结构化 Verilog 子集：常量、位选/常量切片/常量 `+:`/`-:` part-select、拼接与常量复制、`~`、`!`、归约 `& ~& | ~| ^ ~^ ^~`、按位 `& | ^ ~^ ^~`、常量算术/比较/移位与常量条件三目。动态算术/比较（如信号参与的 `a + b`、`a == b`）、动态位选、动态移位量、动态复制次数报错；参数传播不做，cfg 表达式与端口宽度声明为准。
+- `port <top.signal> input|output|inout [msb:lsb];`：显式顶层端口声明（可选）。
+- `wire <top.signal> [msb:lsb];`：显式顶层内部线网（可选）。
+- `naming full|shortest;`：生成命名策略，只影响 wrapper 内部局部名，不影响语义 baseline。
+
+### 顶层端口推导
+
+未显式声明时：
+
+- 顶层信号仅作为源驱动 IP 输入/表达式 → `input`；
+- 顶层信号被 IP 输出或表达式驱动（顶层 sink connect）→ `output`；
+- 与 IP `inout` 直接并接 → `inout`；
+- 位宽来自连接的 IP 端口或上下文表达式（常见 `~`/二元/复制/拼接可推导）；
+- 同时作为源和汇、或无法确定位宽/位选时，报 `E_TOP_SIGNAL_AMBIGUOUS`，要求显式 `port` 或 `wire`。
+
+### 文件组织
+
+- 默认平铺分散：`design/top.cfg` + 每个 IP module 一个 `design/<module>.cfg`（多顶层使用 `<top>__<module>.cfg` / `<top>__top.cfg`），不建层级子目录。
+- UI 保存/层级操作保留已有的 owner 文件分布；只有新模块/新顶层才新增平铺文件；空 cfg 自动删除。
+- `design/**/*.cfg` 解析时全部合并为一个项目；文件如何拆分只是组织方式，不改变语义。
+
+### RTL filelist
+
+`rtl.f` 必须存在，缺失直接报错，不做目录扫描兜底。支持：
+
+- 每行一个 RTL 文件（相对 `rtl.f` 目录）；
+- `-f nested.f` 嵌套 filelist；
+- `+incdir+dir`、`+define+NAME[=VALUE]`；
+- 重复文件路径自动去重；
+- 只检查 filelist 语法与文件存在性，不预先解析 RTL。
+
+只有显式初始化纯 RTL 文件夹时扫描一次 `.v/.sv` 并生成 `rtl.f` 与示例 `design/<root>_top.cfg`；初始化后不再扫描目录。
+
+## 命令行
+
+日常工作台已经覆盖编辑、校验和生成；需要在脚本或批量流程中运行时，可以使用包内的 `autointeg`：
+
+```text
+autointeg lift    <RTL文件夹> [-o <项目目录>]          # 仅初始化：扫描纯 RTL，生成 rtl.f + 示例 cfg
+autointeg check   <项目目录> [--baseline <baseline.json>] # 结构校验 + 可选连接关系门禁
+autointeg build   <项目目录> [-o <out>]                 # 生成 RTL/filelist/baseline/报告
+autointeg compare <项目目录A> <项目目录B>                # 只比较两个工程的连接关系
+```
+
+- `lift` 未指定 `-o` 时在 RTL 文件夹原地初始化；拒绝覆盖已有 `rtl.f` 或 `design/`。
+- `build` 默认输出 `<项目目录>/out`。
+- `compare` 比较两个项目目录展开后的连接关系（每个 sink 端点 bit 的驱动表达式 + inout 并接组）；忽略 cfg 排版/注释、wrapper 命名与层级分组。层级新增导致的路径变化直接体现为连接端点新增/删除。退出码 `0` 表示连接关系一致，`1` 表示有差异或项目无效。
+- 退出码：`0` 成功，`1` 校验/baseline/比较发现差异或构建失败或参数指向错误项目，`2` 用法/内部错误。
+- 成功构建把配置哈希、manifest 与报告哈希记录到 `<项目目录>/.autointeg/build-state.json`，报告状态为 `current / stale / missing`（不依赖 mtime）；不再写 `.autointeg/versions/`。
+
+## 构建输出
+
+- 单顶层：`out/<top>.v`、中间 Hierarchy wrapper（如 `out/<top>__h_<path>.v`）、`out/filelist.f`、`out/baseline.json`、`out/report.html`、`out/report/*`、`out/.autointeg-manifest.json`。
+- 多顶层同时生成：全部顶层/中间 wrapper 写入同一 `out/`，`filelist.f` 汇总；`baseline.json` 为多顶层 bundle（`autointeg.multitop-baseline/1`）；`report.html` 为总览，每顶层详细报告位于 `out/tops/<top>/report.html`。
+- 输出全部在内存中渲染完成、做大小写不敏感冲突/未跟踪覆盖检查后才原子提交；失败的 build 不写 `out/`、不改 build-state。
+
+### 生成的 wrapper
+
+在工作台保存或命令行 `build` 后，`out/` 下会生成每个顶层及其层级对应的 wrapper、合并后的 `filelist.f`、`baseline.json` 和离线报告：
 
 ```text
 out/
-  soc_top.v
-  soc_top__h_u_subsys.v
-  soc_top__h_u_subsys_u_core.v
-  ...
+  demo_soc.v
+  demo_soc__h_u_subsys.v
+  demo_soc__h_u_periph.v
   filelist.f
   baseline.json
   report.html
   report/
 ```
 
-下面是演示工程实际生成的 `soc_top__h_u_subsys_u_vret.v` 节选：
+生成的 wrapper 是纯结构化的 Verilog-2001 模块：按层级实例化子 wrapper 或叶子 IP，连接关系由 cfg 展开后的语义决定。例如：
 
 ```verilog
 // Generated by autointeg. Structural wrapper; do not edit manually.
-module soc_top__h_u_subsys_u_vret (
-    input  wire  u_lvl_1p1_c2r_vcoreiso,
-    input  wire  u_lvl_1p1_c2r_vcoreiso_n,
-    input  wire  [4:0] u_vret_core_u_apb_rtc_paddr,
-    input  wire  u_vret_core_u_apb_rtc_pclk,
-    input  wire  u_vret_core_u_apb_rtc_penable,
+module demo_soc__h_u_periph (
+    input  wire        u_gpio_clk,
+    input  wire  [7:0] u_gpio_din,
+    output wire  [7:0] u_gpio_dout,
+    inout  wire  [7:0] u_gpio_pad,
+    input  wire        u_gpio_rst_n,
+    input  wire        u_gpio_wr_en,
     // ... 其余端口
 );
 
-    lvl_1p1_c2r u_lvl_1p1_c2r (
-        .vcoreiso           (u_lvl_1p1_c2r_vcoreiso),
-        .vcoreiso_n         (u_lvl_1p1_c2r_vcoreiso_n),
-        .vcorelat_n         (u_lvl_1p1_c2r_vcorelat_n)
+    gpio_ctrl u_gpio (
+        .clk                (u_gpio_clk),
+        .rst_n              (u_gpio_rst_n),
+        .wr_en              (u_gpio_wr_en),
+        .din                (u_gpio_din),
+        .dout               (u_gpio_dout),
+        .pad                (u_gpio_pad)
     );
 
-    lvl_1p1_r2c u_lvl_1p1_r2c (
-        .vretiso            (u_lvl_1p1_r2c_vretiso),
-        .vretiso_n          (u_lvl_1p1_r2c_vretiso_n)
-    );
-
-    soc_top__h_u_subsys_u_vret_u_vret_core u_vret_core (
-        .u_apb_rtc_paddr    (u_vret_core_u_apb_rtc_paddr),
-        .u_apb_rtc_pclk     (u_vret_core_u_apb_rtc_pclk),
-        .u_apb_rtc_penable  (u_vret_core_u_apb_rtc_penable),
-        // ... 其余连接
-    );
+    // ... pwm_ctrl / spi_ctrl 实例
 endmodule
 ```
 
-生成文件按内容去重并以原子写入替换；相同输入下输出保持一致，构建失败不会改动已有 `out/` 内容和构建状态。`report.html` 与 `report/` 为离线静态报告，可直接打开查看层级、检查诊断和信号连接。
+生成文件按内容去重并以原子写入替换；相同输入下输出字节保持一致，构建失败不会改动已有 `out/` 内容和构建状态。`report.html` 与 `report/` 为离线静态报告，可直接打开查看层级、检查诊断和信号连接。
 
-## 配置
+## 连接关系比较与 baseline
 
-项目只需要 RTL 文件清单 `rtl.f` 和 `design/` 目录。配置按 IP 模块平铺存放，IP 负责人可以各自维护本模块的文件，也便于按模块查看 diff：
+- `compare <目录A> <目录B>` 直接加载两个项目目录，按顶层比较连接关系：共同 sink 端点的驱动表达式变化（`changed_driver`）、新增/删除连接端点、inout 并接组变化；只反映信号连接关系，不比较 cfg 文本、wrapper 文本、模块名/参数/层级分组。
+- 连接关系快照由 `snapshot_from_flat` 生成；`baseline.json` 使用相同快照，因此 `check --baseline <baseline.json>` 与 `compare` 的判断口径一致（仅 baseline 文件路径，不再支持版本 ID）。
+- 不再记录自动版本历史，也没有 `compare.html/old.html/new.html` 比较页面；历史版本由外部 Git 管理。
+- 报告聚焦连接关系与检查诊断：`report.html` 概览提供 `signals.html`（连接浏览/搜索）、`connections.tsv`（完整连接表）、`hierarchy.html` 与 `checks.html` 入口；`checks.html` 增加按 code 汇总表与锚点；`summary.md` 保留精简的产物/诊断摘要。
 
-```text
-project/
-  rtl.f                 # RTL 文件清单，支持 -f / +incdir+ / +define+
-  design/
-    top.cfg             # 顶层端口、wire、顶层边界连接
-    uart_ctrl.cfg       # 一个 IP 模块一个 cfg
-    apb_sel_decoder.cfg
-  out/
-```
+## 诊断（主要代码）
 
-以 `uart_ctrl` 为例：
-
-```cfg
-// design/uart_ctrl.cfg（节选）
-ip soc_top.u_subsys.u_core.u_sys.u_periph.u_apb_2.u_uart_1 : uart_ctrl
-    from "rtl/uart_ctrl.v" {
-    connect PCLK = soc_top.u_subsys.u_core.u_sys.u_clk.u_clk.pclk_uart1; // input
-    connect PRESETn = soc_top.u_subsys.u_core.u_sys.u_clk.u_clk.presetn_uart1; // input
-    connect PADDR = soc_top.u_subsys.u_core.u_sys.u_periph.u_apb_2.u_apb_periph_protect_2.paddr_m7[11:2]; // input [11:2]
-    connect nUARTCTS = 1'b0; // input
-    connect UARTRXD = soc_top.u_subsys.u_core.u_iomux.u_pinmux.ind_uart1_rxd; // input
-    // output UARTINTR -> soc_top.u_subsys.u_core.u_sys.u_irq.u_irq_mux.uart8_int
-    // output UARTTXD -> soc_top.u_subsys.u_core.u_iomux.u_pinmux.do_uart8_txd
-}
-```
-
-实例完整路径写在 `ip` 行和右侧表达式中，块内 `connect` 的左值只写本 IP 的局部端口名；路径前缀自动推导中间 Hierarchy 层级，不需要单独的层级 cfg。`from` 指定的文件必须位于 `rtl.f` 展开后的清单中，工具只解析被引用文件里指定的 module，不扫描未引用的 RTL。
-
-连接右侧从顶层信号根开始，支持位选、切片、拼接、复制、取反、按位运算、标准 Verilog 归约运算（`& ~& | ~| ^ ~^ ^~`）以及常量折叠。叶子 IP 的 output 不写连接语句，其负载由其他块的 RHS 引用或顶层输出映射推导；写回 cfg 时以 `// output <port> -> <target>` 注释列出结果。顶层端口默认从连接推导，无法确定方向或位宽时在 `top.cfg` 中用 `port` 或 `wire` 显式声明。参数不做传播，cfg 里写什么就是什么。
-
-结构校验覆盖 cfg 语法、未知引用、方向与位宽不匹配以及多驱动；未被任何负载使用的 IP output 报告 `W_UNUSED_OUTPUT` warning，不阻断生成。
-
-## 命令行
-
-日常工作台已经覆盖编辑、校验和生成；需要在脚本或批量流程中运行时，可以使用包内的 `autointeg`：
-
-```bash
-autointeg lift    <RTL文件夹> [-o <项目目录>]           # 初始化纯 RTL 目录为项目
-autointeg check   <项目目录> [--baseline <baseline.json>]  # 结构校验 / 连接关系门禁
-autointeg build   <项目目录> [-o <out>]                # 生成 wrapper、filelist、baseline 与报告
-autointeg compare <目录A> <目录B>                      # 比较两个工程的连接关系
-autointeg --help                                        # 查看全部子命令与参数
-```
-
-`autointeg compare` 只比较展开后的连接关系（每个端点 bit 的驱动关系与 inout 并接组），忽略 cfg 排版、注释、wrapper 命名和层级分组；新增层级导致的路径变化会直接体现为连接端点变化。两个目录连接关系一致时返回 `0`，有差异或项目存在错误时返回 `1`。比较诊断会按顶层输出 `EQUIVALENT` / `DIFFERENT` 以及具体的变化端点。
+- `E_FILE_NOT_FOUND`：项目/`rtl.f`/RTL 文件缺失；
+- `E_RTL_FILE_NOT_IN_FILELIST`：cfg `from` 指向不在 `rtl.f` 的文件；
+- `E_UNKNOWN_IP_MODULE`：`from` 文件中不存在指定 IP module；
+- `E_DUP_IP_MODULE`：同名 IP module 被从不同 RTL 文件引用；
+- `E_UNKNOWN_TOP` / `E_UNKNOWN_INSTANCE` / `E_UNKNOWN_PORT`：路径/端口不存在；
+- `E_TOP_SIGNAL_AMBIGUOUS`：顶层端口无法自动推导，需显式 `port`/`wire`；
+- `E_WIDTH_MISMATCH` / `E_WIDTH_UNRESOLVED` / `E_DIRECTION` / `E_INOUT_EXPR`：位宽/方向/inout 规则；
+- `E_CFG_DUP` / `E_CFG_SYNTAX`：重复声明/路径冲突/语法错误（含 ip 块内 LHS 带层级前缀）。
 
 ## 演示工程
 
-公开的 GIF、截图和 wrapper 示例都来自同一份脱敏工程：顶层、模块、实例、端口名和路径均已替换，RTL 替换为等端口 stub，只保留结构层次与连接规模。
+公开的 GIF、截图和演示包来自同一份脱敏工程 `soc_demo`：顶层、模块、实例、端口名和路径均已替换，RTL 替换为等端口 stub，只保留结构层次与连接规模。
 
 | 指标 | 数值 |
 |---|---:|
@@ -171,11 +284,63 @@ autointeg --help                                        # 查看全部子命令�
 
 演示工程保留了多级子系统、总线桥、外设子系统、DMA、中断与引脚复用等结构。1,210 条 warning 均为底层 IP 未使用 output 的 `W_UNUSED_OUTPUT`，只作提示，不阻断构建。
 
-## 适用范围
+源码仓库里另带一个可运行的合成回归工程 `examples/demo_soc`（顶层 `demo_soc`，6 个 IP 实例、2 个隐式中间层级、28 个顶层端口、40 条连接；`check` 为 0 errors / 0 warnings，`build` 生成 3 个 wrapper + filelist + baseline + 静态报告），适合本地快速验证和作为编写自己工程的参考。
 
-`autointeg` 生成 Verilog-2001 结构 wrapper，不执行行为仿真、形式等价、时序、CDC 或功耗检查。工具保证的是结构集成与生成一致性，功能正确性仍需由仿真与形式验证工具确认。
+## 仓库结构
 
-问题与使用反馈请通过 Issue 提交。
+```text
+src/autointeg/project/  项目模型：路径 cfg 解析、rtl.f/按需 RTL、层级与顶层推导、初始化、指纹
+src/autointeg/analysis/ 编译引擎：elaborate / flatten / baseline / bit_terms（表达式符号拆线辅助）
+src/autointeg/frontends/ filelist、pyslang RTL 前端、表达式/配置语法基础
+src/autointeg/report/   离线报告（连接关系浏览/连接表/检查诊断）
+src/autointeg/ui/       本地工作台：draft 直接内存校验、canonical 块写回、payload、事务与 HTTP server
+src/autointeg/service.py / cli.py  CLI 与构建流程
+packaging/              PyInstaller onedir 打包脚本与入口
+tests/                  单元/集成/CLI/报告/UI/HTTP 测试与夹具
+docs/                   设计（DESIGN.md）、诊断（DIAGNOSTICS.md）、测试（TESTING.md）、发布说明（RELEASE_NOTES.md）
+examples/demo_soc/      合成演示工程（6 IP 实例、2 中间层级、28 顶层端口，0 error / 0 warning）
+assets/                 公开仓库中的全屏工作台截图与演示 GIF
+.github/workflows/      CI、Release 构建与 Gitee 镜像同步工作流
+```
+
+## 设计边界与适用范围
+
+- 结构合法性不等于功能正确；`autointeg` 生成 Verilog-2001 结构 wrapper，不做 RTL 行为仿真、形式等价、时序/CDC/功耗验证。功能正确性仍需由仿真与形式验证工具确认。
+- RTL 叶子由 `from` 显式文件+模块名定位；不自动扫描 `rtl.f` 中未引用文件。
+- 未来 AI 辅助只作为建议层：基于结构化 ProjectDB 提出连接/封装/unwrap/诊断修复建议，由确定性校验器审查后再落盘。
+
+## 许可
+
+本项目采用 [Apache License 2.0](LICENSE) 许可。版权与归属声明见 `NOTICE`，第三方组件许可见 `THIRD_PARTY_NOTICES.md`。
+
+## 生成物归属
+
+使用 `autointeg` 生成的 wrapper、`filelist.f`、`baseline.json`、报告及其他输出文件归你（或你的组织）所有，可自由使用、修改和分发，不受本工具 Apache-2.0 许可证的限制；`autointeg` 源代码本身仍按 Apache-2.0 发布。
+
+## 贡献
+
+欢迎提交 Issue 和 Pull Request，详见 [CONTRIBUTING.md](CONTRIBUTING.md)。要点：
+
+- 本项目采用 DCO：每个 commit 使用 `git commit -s` 签署 `Signed-off-by`；
+- **不做 CLA**：提交 PR 即表示同意你的贡献以 Apache-2.0 许可随本项目发布；
+- 提交前请运行 `python -m pytest -q` 与 `node --check src/autointeg/ui/static/app.js`（如修改前端脚本）。
+
+安全问题请按 [SECURITY.md](SECURITY.md) 私下报告，不要开公开 Issue。
+
+## CI 与 Release
+
+- **CI**（`.github/workflows/ci.yml`）：在 Ubuntu 上使用 Python 3.11 / 3.13 安装 `pip install -e ".[dev]"`，运行完整 `pytest`、CLI `--version/--help` 冒烟测试并构建 wheel；同时安装 Yosys 作为 golden 仿真测试的独立参考。
+- **Release**（`.github/workflows/release-build.yml`）：支持手动 `workflow_dispatch`，并在推送 `v*` tag 时自动触发；在 Windows / Linux 上使用 PyInstaller 构建 onedir 可执行包并做 CLI/UI 冒烟测试，随后创建或更新 GitHub Release，上传 `zip` / `tar.gz` 与 `SHA256SUMS`。
+- **Gitee 镜像**（`.github/workflows/sync-gitee.yml`）：在 `main` 与 tag 推送（或手动触发）时同步到 Gitee 镜像；未配置 `GITEE_DEPLOY_KEY` / `GITEE_TOKEN` 凭据时自动跳过。
+- **依赖更新**：`.github/dependabot.yml` 每周检查 pip 与 GitHub Actions 依赖更新。
+
+## 测试
+
+```text
+python -m pytest -q
+```
+
+覆盖路径解析/顶层推断/懒解析、ip 块局部 LHS 与 output 注释、多顶层构建与基线、filelist 指令、CLI 4 命令、报告静态安全、工作台保存门禁与层级操作、HTTP 安全与静态资源语法、演示工程 0 诊断构建。
 
 <p align="center">
   <sub>关键词：自动集成 · RTL 自动集成 · 芯片集成 · 数字前端 · RTL 自动连线 · wrapper 自动生成 · 结构化 RTL 集成 · Verilog / SystemVerilog / SoC · RTL integration · automatic integration · chip integration · wrapper generator · EDA</sub>

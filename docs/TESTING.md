@@ -1,0 +1,50 @@
+# autointeg 测试策略（2.0）
+
+## 1. 测试原则
+
+- 路径式 cfg 块语法、局部 LHS、output 推导注释、顶层端口推导与按需 RTL 解析必须有独立断言，不依赖旧扁平 cfg。
+- 构建/校验/compare/baseline 均以项目文件夹为入口测试真实 CLI 路径。
+- 报告静态安全与工作台 HTTP 安全作为硬约束；层级操作测试检查实际文件内容与失败回滚。
+- 内部 flat `ConfigModel` 仅作为编译中间表示被引擎单元测试覆盖；它不代表对外接受的源格式。
+
+## 2. 当前测试层次
+
+- **核心内部引擎**：表达式/常量求值、参数、位宽、inout/part-select、naming 算法、baseline 编解码与比较、随机配置、pyslang 前端、内部 flat parser/elaborator 单测、Yosys golden 仿真。
+- **路径项目核心**（`test_project_core.py`）：
+  - 嵌套路径推导、隐式 Hierarchy/顶层、多 module 单文件 `from`、参数宽度、inout、显式 `port`/`wire`；
+  - ip block 局部 LHS 展开（含位选）、块内层级 LHS 报 `E_CFG_SYNTAX`、output 注释被忽略且 output 负载由 RHS 推导；
+  - 表达式上下文中顶层端口推导、歧义错误；
+  - lazy 解析（未引用 broken RTL 不打开）、无 `.autointeg` 缓存、错误码、`project_content_sha256` 覆盖 `rtl.f` + design cfg。
+- **投影与直接校验**：`ui/draft.py::build_flat_config_from_draft` 直接构造内存 `ConfigModel`，不经过旧扁平 cfg 文本；错误码通过合成行映射回 UI 行；`ui/canonical.py::render_non_top_fragment` 对共享多顶层 cfg 保持 canonical 块格式；`ui/session` 保存/层级操作保持 owner 文件平铺分散。
+- **CLI 与产物**（`test_project_cli.py`）：
+  - CLI 命令/选项面、lift 纯 RTL 初始化（原地/`-o` 分离目录）、不覆盖已初始化、失败零写入、缺 `rtl.f` 硬错误；
+  - filelist 嵌套/incdir/define/重复路径/from 成员检查；
+  - baseline 门禁、报告状态 current/stale、失败 build 保持 `out/`/build-state 原样；
+  - 多顶层同时生成、多顶层 baseline 门禁、两个项目目录的连接关系 compare（忽略 cfg 排版与层级分组，driver 变化/端点路径变化可检出）、确定性字节一致、`naming shortest` 等价 baseline、构建不写 `.autointeg/versions`。
+- **表达式与连接比较**（`test_project_expressions.py`、`test_project_compare.py`）：
+  - 标准 Verilog 归约运算符 `& ~& | ~| ^ ~^ ^~` 的解析/渲染/常量折叠；`{a, ~b}`、`{a[6], a[7]}` 与归约表达式可构建 wrapper 并通过 pyslang 语义编译；
+  - 两目录 compare 的 EQUIVALENT/DIFFERENT 输出、无效项目诊断、baseline 仅比较连接关系。
+- **工作台会话与层级操作**（`test_project_ui.py`）：
+  - payload/层级/端点、连接编辑校验与 diff、digest 保存门禁、非法草稿/外部修改零写入；
+  - 保存保持平铺分散 cfg（`top.cfg`/`wrap.cfg` 不被合并），canonical 块格式含局部 LHS、input/inout 方向/宽度注释与 output 负载注释；
+  - 添加实例（参数/文件成员/冲突/父层级/非法名/在 module cfg 中生成块与 output 注释）、encapsulate 路径与连接改写、unwrap 拒绝 IP leaf、删除子树/删空顶层删除 cfg/选新顶层/拒绝删除最后顶层、多顶层切换；
+  - 草稿连接关系差异 `draft_connection_diff`：不同 driver 报告 changed_driver（old/new）、仅 naming 差异仍 equivalent、无效草稿 invalid、磁盘外部修改冲突；独立 `compare_external_dirs`：两目录一致/驱动差异/顶层变化、相对路径、无效目录与缺 B 报错；导出 `export_connection_diff` 的 CSV（UTF-8 BOM）/离线 HTML（无脚本无外链）与非法格式；HTTP `/api/compare-draft`、`/api/compare-folder`、`/api/compare-export` token/Host/400 校验。
+- **HTTP 安全与 API**：loopback Host/token/CSP/static whitelist；project/endpoints/modules；validate/save/add-instance/hierarchy-op/open-module/build/open-report；固定报告路径；移除旧 `/api/baseline`；400/403/404/409 行为；静态前端标记与 JS 语法。
+- **报告静态**（`test_project_report.py`）：单/多顶层报告链接与锚点完整、每页单一本地 CSS、无内联样式/内联脚本/外链、仅 `signals.html` 使用本地 search JS 与表单、manifest 覆盖、filelist/summary/connections.tsv、检查汇总与诊断锚点、多顶层总览/子报告链接与 wrapper `.v` 链接深度。
+- **初始化与 UI 入口**：`_bootstrap_folder` 对纯 RTL 文件夹初始化，对已有 design 或 rtl.f 的不完整项目报错不扫描。
+
+## 3. 2.0 关键修正
+
+- 删除旧扁平 cfg/旧模块 cfg 双轨、旧 `project.cfg` 路径和旧迁移模块/测试。
+- 修正 per-instance ip 块语法：connect 左侧只写局部端口；修复 canonical writer 把连接全部写成完整层级路径的问题。
+- 实现 output 推导与注释展示：output 不写真实连接，canonical writer 生成推导负载注释；引入 output load index 避免 O(instances × connections) 性能退化。
+- 修复分散 cfg 合并/层级子目录：默认按 IP module 平铺一个 cfg + `top.cfg`，保存/层级操作保留 owner 文件分布。
+- 修复删除层级产生孤儿 cfg 变成顶层：删除/展开按路径改写并清理空文件。
+
+## 4. 验收门槛
+
+- `python -m pytest -q` 全通过（当前 **85 passed**）。
+- `node --check src/autointeg/ui/static/app.js` 通过（存在 Node 时）。
+- `examples/demo_soc`：`check` 0 errors / 0 warnings，`build` 成功，`report` 状态 `current`。
+- 公开树脱敏：全仓无内部工程路径/真实项目名残留；公开仓库 `Zhangfan-io/autointeg` 包含中文 README、`assets/` 下的全屏工作台截图（GIF + 3 张 PNG）、`LICENSE`/`NOTICE`/`THIRD_PARTY_NOTICES.md`/`CONTRIBUTING.md`/`SECURITY.md`/`CHANGELOG.md` 等开源文件，以及 Release 的 Windows x64 / Linux x64 可执行包和脱敏演示工程 `soc_demo.zip`；Gitee 为镜像仓库。
+- Release 打包（PyInstaller onedir）：Windows 包在本地验证 `autointeg check`/`build` 通过且生成文件与源码运行一致，`autointeg-ui` 页面/CSS/`/api/project` 200；CI 在 Linux 运行 `check`/`build` 并启动 `autointeg-ui` 验证首页与静态 CSS 可访问；推送 `v*` tag 时自动创建/更新 GitHub Release 并上传 zip/tar.gz 与 `SHA256SUMS`。

@@ -1,0 +1,64 @@
+name: Bug report
+description: 报告可复现的问题（请先阅读 SECURITY.md，安全漏洞不要走公开 Issue）
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量提供最小可复现工程与完整诊断信息。
+        如果是**安全问题**，请勿在此提交，改按 `SECURITY.md` 私下报告。
+  - type: input
+    id: version
+    attributes:
+      label: autointeg 版本
+      description: 可执行包版本或源码 commit（`autointeg --version`）
+      placeholder: "2.0.4"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: 使用方式
+      options:
+        - 可执行包（Windows x64）
+        - 可执行包（Linux x64）
+        - 源码安装（pip install -e .）
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 操作系统、Python 版本（源码运行时）；如涉及工作台请附浏览器版本
+      placeholder: "Windows 11 x64 / Python 3.13.5"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 建议附最小工程目录结构（rtl.f、design/*.cfg、RTL 片段）与执行的命令
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      description: 请粘贴完整报错信息、诊断输出（`autointeg check` / `build` 等）或截图描述
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其他信息
+      description: 日志、截图、相关 Issue 等（请先脱敏，勿包含真实工程或私密数据）
+    validations:
+      required: false

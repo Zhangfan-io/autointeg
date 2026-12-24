@@ -1,0 +1,71 @@
+# Changelog
+
+本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/)，
+版本号遵循 [Semantic Versioning](https://semver.org/)。
+
+## [Unreleased]
+
+### Added
+
+- 以 **Apache License 2.0** 开源：新增 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`CONTRIBUTING.md`
+  （DCO，无 CLA）、`SECURITY.md`、Issue/PR 模板、Dependabot 配置与 `docs/RELEASE_NOTES.md`。
+- 新增 `sync-gitee.yml` 工作流：`main` / tag 推送时同步到 Gitee 镜像（未配置凭据时自动跳过）。
+- `release-build.yml` 支持 `v*` tag 触发，构建 Windows/Linux 可执行包并创建/更新 GitHub Release，
+  上传 zip/tar.gz 与 `SHA256SUMS`。
+- 源文件统一添加 SPDX 许可头。
+
+### Changed
+
+- README 合并公开仓库与源码仓库内容，补充源码安装、许可、贡献、生成物归属、CI/Release 说明。
+- 移除内部工程路径与内部文档，新增面向公开的 `docs/RELEASE_NOTES.md`。
+- 测试夹具统一更名为 `legacy_demo`。
+
+## [2.0.4] - 2026
+
+### Added
+
+- 工作台导航新增独立 **连接比较** 页（四页：模块工作台 / 连接总表 / 项目与检查 / 连接比较）：
+  - 只比较两个工程目录：目录 A（旧版本/源工程，留空 = 当前工程源目录）与目录 B（新版本/目标工程，相对路径按当前工程解析）。
+  - 统一结果表格：类型 / 顶层 / 端点 / 旧值（A）/ 新值（B）/ 说明；支持关键字搜索、按变化类型/顶层筛选、每页 100 条分页。
+  - 支持导出完整结果：CSV（UTF-8 BOM）与单文件离线 HTML（无脚本、无外链）。
+- “查看改动”专注当前草稿 ↔ 磁盘源目录的保存预览，内含“配置文本改动 / 连接关系变化”两个页签；草稿连接差异复用相同表格格式、筛选分页与导出。
+- 统一只读接口：`POST /api/compare-folder`、`POST /api/compare-draft`、`POST /api/compare-export`。
+
+## [2.0.3] - 2026
+
+### Added
+
+- 工作台新增独立的 **连接比较** 入口，始终可用。
+- 支持比较 **当前草稿 ↔ 磁盘源目录** 以及 **两个工程目录**（目录 A / 目录 B）。
+- 只读接口 `POST /api/compare-folder`；“查看改动”恢复为纯文本 diff 与保存预览。
+
+## [2.0.2] - 2026
+
+### Added
+
+- 工作台“查看改动”弹窗新增 **连接关系变化** 页签（草稿 vs 磁盘源目录）。
+- 复用 `compare_snapshots` / `snapshot_from_flat`，与 CLI `compare` 和 `check --baseline` 口径一致。
+- 新增 HTTP `POST /api/compare-draft`（token + loopback Host 校验）。
+
+## [2.0.1] - 2026
+
+### Added
+
+- `autointeg compare <目录A> <目录B>`：直接比较两个工程目录的连接关系（端点 bit 驱动表达式 + inout 并接组）。
+- 表达式支持标准 Verilog 一元归约运算 `& ~& | ~| ^ ~^ ^~`，共享符号 bit 折叠实现。
+- 报告检查页新增按 code 汇总表与跳转锚点；构建日志输出 cfg/RTL 数量、产物变更统计与分组诊断。
+
+### Changed
+
+- 移除内置版本历史（`.autointeg/versions`）与旧版本/时间线比较；`check --baseline` 仅接受 baseline 文件路径。
+- 报告聚焦连接关系与错误/warning，`summary.md` 精简为产物与诊断摘要。
+
+## [2.0.0] - 2026
+
+### Added
+
+- 文件夹驱动的路径式项目模型：`rtl.f` + 平铺分散的 `design/**/*.cfg`。
+- `autointeg lift / check / build / compare` 命令行与 `autointeg-ui` 本地工作台。
+- 按需 pyslang RTL 解析、顶层端口自动推导、output 负载自动推导与 canonical 写回。
+- 生成结构化 Verilog-2001 wrapper、`filelist.f`、语义 baseline 与离线静态报告。
+- 可执行发布包：Windows x64 / Linux x64 onedir bundle 与脱敏演示工程。
